@@ -210,6 +210,11 @@
 
             systemd.services.minecraft-server.serviceConfig.UMask = lib.mkForce "0027";
 
+            # The nixpkgs module filters system calls. Without this, a
+            # refused call kills the process: "sed -i" calls fchown and
+            # the JVM calls perf_event_open.
+            systemd.services.minecraft-server.serviceConfig.SystemCallErrorNumber = "EPERM";
+
             # Slack bridge for Numcraft
             systemd.services.minecraft-slack-bridge = {
               description = "Minecraft to Slack bidirectional bridge";
