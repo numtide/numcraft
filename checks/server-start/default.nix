@@ -4,76 +4,22 @@ let
 
   minecraftVersion = (lib.importTOML ../../minecraft.toml).neoforge.minecraft_version;
 
-  # The clan service, applied by hand. clan-core's own test harness merges
-  # the test directory in a derivation and reads it back during evaluation,
-  # and nixbot does not build during evaluation.
-  service = import ../../clan-module.nix { inherit self; } { inherit lib; };
-  instance = service.roles.default.perInstance {
-    settings = {
-      slackChannelId = "C000000000";
-      slackUserMapping = { };
-      # the test applies the role by hand, so the option defaults are not set
-      memory = {
-        min = "1G";
-        max = "2G";
-      };
-    };
-  };
-
   secret = "test-secret";
-
-  # Stands in for clan vars: every declared file exists and holds `secret`.
-  vars =
-    { config, lib, ... }:
-    {
-      options.clan.core.vars.generators = lib.mkOption {
-        type = lib.types.attrsOf (
-          lib.types.submodule (
-            { name, ... }:
-            let
-              generator = name;
-            in
-            {
-              freeformType = lib.types.attrsOf lib.types.anything;
-              options.files = lib.mkOption {
-                type = lib.types.attrsOf (
-                  lib.types.submodule (
-                    { name, ... }:
-                    {
-                      freeformType = lib.types.attrsOf lib.types.anything;
-                      options.path = lib.mkOption {
-                        type = lib.types.str;
-                        default = "/etc/vars/${generator}/${name}";
-                      };
-                    }
-                  )
-                );
-              };
-            }
-          )
-        );
-      };
-
-      config.environment.etc = lib.concatMapAttrs (
-        generator: g:
-        lib.mapAttrs' (
-          file: _:
-          lib.nameValuePair "vars/${generator}/${file}" {
-            text = secret;
-            mode = "0444";
-          }
-        ) g.files
-      ) config.clan.core.vars.generators;
-    };
+  secretFile = "${pkgs.writeText "secret" secret}";
 in
 pkgs.testers.runNixOSTest {
   name = "server-start";
 
   nodes.server = {
-    imports = [
-      instance.nixosModule
-      vars
-    ];
+    imports = [ self.nixosModules.default ];
+    services.numcraft = {
+      enable = true;
+      slackChannelId = "C000000000";
+      slackUserMapping = { };
+      rconPasswordFile = secretFile;
+      slackBotTokenFile = secretFile;
+      slackAppTokenFile = secretFile;
+    };
     environment.systemPackages = [ pkgs.mcrcon ];
     virtualisation.memorySize = 4096;
     virtualisation.cores = 2;

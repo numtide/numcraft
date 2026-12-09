@@ -41,3 +41,27 @@ On first run, log in to Microsoft and the instance will be ready to play.
 2. Download [`numcraft.mrpack`](https://github.com/numtide/numcraft/releases/download/latest/numcraft.mrpack).
 3. In PrismLauncher, click **Add Instance** > **Import** and select the downloaded file.
 4. Log in to Microsoft and launch the instance.
+
+## How to Deploy
+
+The flake has a NixOS module for the server and its Slack chat bridge.
+Give it the paths of the three secret files on the machine.
+
+```nix
+{ inputs, ... }:
+{
+  imports = [ inputs.numcraft.nixosModules.default ];
+
+  services.numcraft = {
+    enable = true;
+    slackChannelId = "C09R5MZU346";
+    slackUserMapping.U1UFT3X3J = "zimbatm";
+    # the user minecraft must be able to read this file
+    rconPasswordFile = "/run/secrets/minecraft-rcon-password";
+    slackBotTokenFile = "/run/secrets/slack-bot-token";
+    slackAppTokenFile = "/run/secrets/slack-app-token";
+  };
+}
+```
+
+The options are in [`nixos-module.nix`](nixos-module.nix).

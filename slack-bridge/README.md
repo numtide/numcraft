@@ -42,7 +42,7 @@ to the game.
 
 ## Configuration
 
-The clan module in `clan-module.nix` sets this up. The Go program reads:
+The NixOS module in `nixos-module.nix` sets this up. The Go program reads:
 
 - `SLACK_BOT_TOKEN_FILE`: the token of the Slack bot (xoxb-…).
 - `SLACK_APP_TOKEN_FILE`: the app-level token for Socket Mode (xapp-…).

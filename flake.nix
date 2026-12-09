@@ -2,17 +2,9 @@
   description = "Numcraft - Numtide's Minecraft server";
 
   inputs.nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-  inputs.flake-parts.url = "github:hercules-ci/flake-parts";
-  inputs.clan-core.url = "git+https://git.clan.lol/clan/clan-core";
-  inputs.clan-core.inputs.nixpkgs.follows = "nixpkgs";
 
   outputs =
-    {
-      self,
-      nixpkgs,
-      flake-parts,
-      ...
-    }:
+    { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
       forAllSystems =
@@ -51,6 +43,9 @@
         inherit (self.checks.${system}) server-start;
       });
 
-      flakeModules.default = flake-parts.lib.importApply ./flake-module.nix { inherit self; };
+      nixosModules = rec {
+        numcraft = lib.modules.importApply ./nixos-module.nix { inherit self; };
+        default = numcraft;
+      };
     };
 }
