@@ -12,6 +12,7 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
+        server = pkgs.callPackage ./server/package.nix { };
         slack-bridge = pkgs.callPackage ./slack-bridge/package.nix { };
         client = pkgs.callPackage ./client/package.nix { };
         mrpack = pkgs.callPackage ./mrpack/package.nix { };
@@ -39,7 +40,13 @@
       );
 
       ci = lib.genAttrs [ "x86_64-linux" ] (system: {
-        inherit (self.packages.${system}) client mrpack slack-bridge update;
+        inherit (self.packages.${system})
+          client
+          mrpack
+          server
+          slack-bridge
+          update
+          ;
         inherit (self.checks.${system}) server-start;
       });
 

@@ -7,12 +7,31 @@
 }:
 let
   cfg = config.services.numcraft;
-  minecraft = import ./minecraft.nix { inherit pkgs lib; };
+  profile = "${config.users.users.minecraft.home}/.local/state/nix/profiles/numcraft";
+  game = if cfg.useProfile then profile else cfg.package;
   slackBridgePackage = self.packages.${pkgs.stdenv.hostPlatform.system}.slack-bridge;
 in
 {
   options.services.numcraft = {
     enable = lib.mkEnableOption "the Numtide Minecraft server with a Slack chat bridge";
+
+    package = lib.mkOption {
+      type = lib.types.package;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.server;
+      defaultText = lib.literalExpression "numcraft.packages.\${system}.server";
+      description = "The game: the server, the mods, the data pack, the whitelist and the properties.";
+    };
+
+    useProfile = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Start the game from the Nix profile `numcraft` of the user
+        minecraft, `~/.local/state/nix/profiles/numcraft`. That user can
+        then put a new version into it and restart the server, with no new
+        system and without root. `package` is only the first version.
+      '';
+    };
 
     slackChannelId = lib.mkOption {
       type = lib.types.str;
@@ -59,30 +78,44 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    systemd.services."minecraft-server".preStart = ''
-      # Mods installation
-      if [ -d "/var/lib/minecraft/mods" ] ; then
-        find "/var/lib/minecraft/mods" -mindepth 1 -delete
-      else
-        mkdir "/var/lib/minecraft/mods"
-      fi
-      ${lib.concatMapStringsSep "\n" (
-        mod: "ln -s ${mod} /var/lib/minecraft/mods"
-      ) minecraft.server.modList}
-
-      # A copy, not a link: the server refuses data packs behind a
-      # symbolic link that allowed_symlinks.txt does not list.
-      mkdir -p /var/lib/minecraft/world/datapacks
-      rm -rf /var/lib/minecraft/world/datapacks/numcraft
-      cp -r --no-preserve=mode ${./datapack} /var/lib/minecraft/world/datapacks/numcraft
-
-      # Server icon (resized to 64x64)
-      ${pkgs.imagemagick}/bin/convert ${./icon.png} -resize 64x64 /var/lib/minecraft/server-icon.png
-
-      # Set RCON password from secrets
-      rcon_password=$(cat "${cfg.rconPasswordFile}")
-      ${pkgs.gnused}/bin/sed -i "s|^rcon.password=.*|rcon.password=$rcon_password|" /var/lib/minecraft/server.properties
+    # `${game}` can be the path of a profile, so nothing here may depend on its content
+    systemd.services.minecraft-server.preStart = lib.mkForce ''
+      RCON_PASSWORD_FILE=${cfg.rconPasswordFile} ${game}/bin/numcraft-install
     '';
+    systemd.services.minecraft-server.serviceConfig.ExecStart =
+      lib.mkForce "${game}/bin/numcraft-server";
+
+    systemd.services.numcraft-seed = lib.mkIf cfg.useProfile {
+      description = "Put a first version of the game into its profile";
+      before = [ "minecraft-server.service" ];
+      requiredBy = [ "minecraft-server.service" ];
+      unitConfig.ConditionPathExists = "!${profile}";
+      serviceConfig = {
+        Type = "oneshot";
+        User = "minecraft";
+        Group = "minecraft";
+        ExecStart = [
+          "${pkgs.coreutils}/bin/mkdir -p ${dirOf profile}"
+          "${config.nix.package}/bin/nix-env -p ${profile} --set ${cfg.package}"
+        ];
+      };
+    };
+
+    # A `stop` in the console of the game is not enough for a new version: the
+    # bridge must stop first, see below, and only systemd does that.
+    security.polkit = lib.mkIf cfg.useProfile {
+      enable = true;
+      extraConfig = ''
+        polkit.addRule(function(action, subject) {
+          if (action.id == "org.freedesktop.systemd1.manage-units" &&
+              action.lookup("unit") == "minecraft-server.service" &&
+              action.lookup("verb") == "restart" &&
+              subject.user == "minecraft") {
+            return polkit.Result.YES;
+          }
+        });
+      '';
+    };
 
     # Voice chat UDP port
     networking.firewall.allowedUDPPorts = [ 24454 ];
@@ -95,78 +128,9 @@ in
     services.minecraft-server = {
       enable = true;
       eula = true;
-      package = minecraft.neoforgeServer;
-      jvmOpts = lib.mkForce "";
-
-      declarative = true;
-
-      whitelist = minecraft.whitelist;
-
-      serverProperties = {
-        accepts-transfers = false;
-        allow-flight = false;
-        allow-nether = true;
-        broadcast-console-to-ops = true;
-        broadcast-rcon-to-ops = true;
-        bug-report-link = "";
-        difficulty = "normal";
-        enable-command-block = false;
-        enable-jmx-monitoring = false;
-        enable-query = false;
-        enable-rcon = true;
-        enable-status = true;
-        enforce-secure-profile = true;
-        enforce-whitelist = false;
-        entity-broadcast-range-percentage = 100;
-        force-gamemode = false;
-        function-permission-level = 2;
-        gamemode = "survival";
-        generate-structures = true;
-        generator-settings = "{}";
-        hardcore = false;
-        hide-online-players = false;
-        initial-disabled-packs = "";
-        initial-enabled-packs = "vanilla";
-        level-name = "world";
-        level-seed = "numtide's amazing world";
-        level-type = "minecraft:normal";
-        log-ips = true;
-        max-chained-neighbor-updates = 1000000;
-        max-players = 50;
-        max-tick-time = 60000;
-        max-world-size = 29999984;
-        motd = "Numtide Realm";
-        network-compression-threshold = 256;
-        online-mode = true;
-        op-permission-level = 4;
-        # Never pause: a paused server loads no chunk, so a command sent
-        # through RCON while no player is online cannot change the world.
-        pause-when-empty-seconds = -1;
-        player-idle-timeout = 0;
-        prevent-proxy-connections = false;
-        pvp = true;
-        "query.port" = 25565;
-        rate-limit = 0;
-        "rcon.password" = ""; # Patched by preStart from secrets
-        "rcon.port" = 25575;
-        region-file-compression = "deflate";
-        require-resource-pack = false;
-        resource-pack = "";
-        resource-pack-id = "";
-        resource-pack-prompt = "";
-        resource-pack-sha1 = "";
-        server-ip = "";
-        server-port = 25565;
-        simulation-distance = 10;
-        spawn-monsters = true;
-        spawn-protection = 16;
-        sync-chunk-writes = true;
-        text-filtering-config = "";
-        text-filtering-version = 0;
-        use-native-transport = true;
-        view-distance = 10;
-        white-list = true;
-      };
+      inherit (cfg) package;
+      # the package brings the whitelist and the properties; this is for who reads a port here
+      serverProperties = import ./server/properties.nix;
     };
 
     # The bridge has its own user. From the server it gets only the

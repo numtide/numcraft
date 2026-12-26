@@ -65,3 +65,22 @@ Give it the paths of the three secret files on the machine.
 ```
 
 The options are in [`nixos-module.nix`](nixos-module.nix).
+
+### Update without a new system
+
+With `useProfile`, the game starts from a Nix profile in the home of the user `minecraft`:
+
+```nix
+services.numcraft.useProfile = true;
+```
+
+The package `server` is the whole game: the server, the mods, the data pack, the whitelist and the properties. As
+`minecraft`, put a new one into the profile and restart the server. The system does not change, and it needs no root:
+
+```console
+$ nix-env -p ~/.local/state/nix/profiles/numcraft --set /nix/store/…-numcraft-1.21.11-21.11.48
+$ systemctl restart minecraft-server
+```
+
+`nix-env -p … --rollback` goes back. It does not change the world: a new version of Minecraft converts the world for
+good, and a mod that goes away takes its blocks with it. Make a copy of the world first.
