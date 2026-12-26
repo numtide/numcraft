@@ -6,6 +6,19 @@ let
 
   secret = "test-secret";
   secretFile = "${pkgs.writeText "secret" secret}";
+
+  profile = "/var/lib/minecraft/.local/state/nix/profiles/numcraft";
+  game = self.packages.${pkgs.stdenv.hostPlatform.system}.server;
+  nextGame = pkgs.runCommand "numcraft-next" { } ''
+    mkdir -p $out/bin
+    ln -s ${game}/bin/numcraft-install $out/bin/
+    cat > $out/bin/numcraft-server <<'EOF'
+    #!${pkgs.runtimeShell}
+    echo "this is the next version"
+    exec ${game}/bin/numcraft-server "$@"
+    EOF
+    chmod +x $out/bin/numcraft-server
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "server-start";
@@ -14,6 +27,7 @@ pkgs.testers.runNixOSTest {
     imports = [ self.nixosModules.default ];
     services.numcraft = {
       enable = true;
+      useProfile = true;
       slackChannelId = "C000000000";
       slackUserMapping = { };
       rconPasswordFile = secretFile;
@@ -21,6 +35,7 @@ pkgs.testers.runNixOSTest {
       slackAppTokenFile = secretFile;
     };
     environment.systemPackages = [ pkgs.mcrcon ];
+    virtualisation.additionalPaths = [ nextGame ];
     virtualisation.memorySize = 4096;
     virtualisation.cores = 2;
   };
@@ -237,6 +252,23 @@ pkgs.testers.runNixOSTest {
 
 
     client.fail("nc -z -w 5 server 25575")
+
+    # the user minecraft can put a new version into the profile and restart the
+    # game, and no other service. It goes back in the same way.
+    assert "${game}" == server.succeed("readlink -f ${profile}").strip()
+    as_minecraft = "cd / && runuser -u minecraft --"
+    restart = "timeout 75 systemctl --no-ask-password restart"
+    server.fail(f"{as_minecraft} {restart} minecraft-slack-bridge.service")
+    server.fail(f"{as_minecraft} systemctl --no-ask-password stop minecraft-server.service")
+    server.fail("journalctl -u minecraft-server.service | grep -F 'this is the next version'")
+    server.succeed(f"{as_minecraft} nix-env -p ${profile} --set ${nextGame}")
+    server.succeed(f"{as_minecraft} {restart} minecraft-server.service")
+    server.wait_until_succeeds("journalctl -u minecraft-server.service | grep -F 'this is the next version'")
+    server.wait_for_open_port(25575)
+    expect("datapack list enabled", "file/numcraft")
+    server.wait_for_unit("minecraft-slack-bridge.service")
+    server.succeed(f"{as_minecraft} nix-env -p ${profile} --rollback")
+    assert "${game}" == server.succeed("readlink -f ${profile}").strip()
 
     # a stop with the bridge connected must not run into the stop timeout
     server.succeed("timeout 75 systemctl stop minecraft-server.service")
