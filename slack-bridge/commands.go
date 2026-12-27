@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -22,7 +23,6 @@ const helpText = "*Commands*\n" +
 	"`!help` this text"
 
 var (
-	listCount   = regexp.MustCompile(`There are (\d+) of a max of (\d+) players online`)
 	tickTarget  = regexp.MustCompile(`Target tick rate: ([0-9.]+)`)
 	tickAverage = regexp.MustCompile(`Average time per tick: ([0-9.]+)ms`)
 	logStamp    = regexp.MustCompile(`^\[(\d{2}\w{3}\d{4} \d{2}:\d{2}:\d{2}\.\d{3})\]`)
@@ -88,13 +88,14 @@ func (b *Bridge) HandleCommand(ev *slackevents.MessageEvent, name, rest string) 
 // what RCON does not tell.
 func (b *Bridge) status() string {
 	lines := []string{"*Server status*"}
-	list, err := b.command("list")
-	if err != nil {
+	players, limit, err := listPlayers(b.command)
+	switch {
+	case errors.Is(err, errNotList):
+		lines = append(lines, "Players: not available")
+	case err != nil:
 		return "*Server status*\nThe server does not answer."
-	}
-	players := parseList(list)
-	if m := listCount.FindStringSubmatch(list); m != nil {
-		line := fmt.Sprintf("Players: %s of %s", m[1], m[2])
+	default:
+		line := fmt.Sprintf("Players: %d of %d", len(players), limit)
 		if len(players) > 0 {
 			line += " (" + bodyEscaper.Replace(strings.Join(players, ", ")) + ")"
 		}

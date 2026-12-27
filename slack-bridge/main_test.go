@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -190,23 +191,6 @@ func TestTailLogRotation(t *testing.T) {
 	}
 }
 
-func TestParseList(t *testing.T) {
-	tests := []struct {
-		response string
-		want     []string
-	}{
-		{"There are 2 of a max of 20 players online: zoe, adam", []string{"zoe", "adam"}},
-		{"There are 0 of a max of 20 players online:", nil},
-		{"", nil},
-	}
-	for _, tt := range tests {
-		got := parseList(tt.response)
-		if fmt.Sprint(got) != fmt.Sprint(tt.want) {
-			t.Errorf("%q: got %v, want %v", tt.response, got, tt.want)
-		}
-	}
-}
-
 // fakeRcon answers like a Minecraft server with one player online.
 func fakeRcon(t *testing.T, password string) (addr string, commands *[]string) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -253,12 +237,12 @@ func TestRcon(t *testing.T) {
 	rcon := &Rcon{addr: addr, password: "secret"}
 	defer rcon.Close()
 
-	players, err := rcon.Players()
+	players, limit, err := listPlayers(rcon.Command)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(players) != "[zoe]" {
-		t.Errorf("got %v", players)
+	if fmt.Sprint(players) != "[zoe]" || limit != 20 {
+		t.Errorf("got %v of %d", players, limit)
 	}
 	if err := rcon.Tell("zoe", `hi "there"`); err != nil {
 		t.Fatal(err)
@@ -269,8 +253,105 @@ func TestRcon(t *testing.T) {
 	}
 
 	wrong := &Rcon{addr: addr, password: "wrong"}
-	if _, err := wrong.Players(); err == nil {
+	if _, _, err := listPlayers(wrong.Command); err == nil {
 		t.Error("a wrong password got through")
+	}
+}
+
+// pause removes the wait between two tries of "list".
+func pause(t *testing.T) {
+	old := listPause
+	listPause = 0
+	t.Cleanup(func() { listPause = old })
+}
+
+func TestParseList(t *testing.T) {
+	tests := []struct {
+		response string
+		players  string
+		ok       bool
+	}{
+		{"There are 0 of a max of 50 players online: ", "[]", true},
+		{"There are 0 of a max of 50 players online:", "[]", true},
+		{"There are 1 of a max of 50 players online: zoe", "[zoe]", true},
+		{"There are 2 of a max of 50 players online: zoe, adam\n", "[zoe adam]", true},
+		{"There are 2 of a max of 50 players online: .zoe, *adam-1", "[.zoe *adam-1]", true},
+		// what another RCON client got, alone or mixed with the list
+		{"", "[]", false},
+		{"Players: zoe, adam, 34] to [26, 42] to be force loaded", "[]", false},
+		{"There are 2 of a max of 50 players online: zoe, lab from [19, 82] to [-14, 90] to be force loaded", "[]", false},
+		{"Successfully filled 2 block(s), -30, 1040, adam", "[]", false},
+		{"Changed the block at 159, -45, 904, adam", "[]", false},
+		{"Changed the block at 159, -45, 904There are 1 of a max of 50 players online: zoe", "[]", false},
+		{"There are 1 of a max of 50 players online: zoeChanged the block at 159, -45, 904", "[]", false},
+		{"There are 1 of a max of 50 players online: zoe\nThere are 1 of a max of 50 players online: zoe", "[]", false},
+		{"There are 2 of a max of 50 players online: zoe", "[]", false},
+		{"There are 1 of a max of 50 players online: zoe, adam", "[]", false},
+		{"There are 0 of a max of 50 players online: zoe", "[]", false},
+		{"There are 1 of a max of 50 players online: ", "[]", false},
+		{"There are 2 of a max of 50 players online: zoe, ", "[]", false},
+		{"There are 1 of a max of 50 players online: a:b", "[]", false},
+	}
+	for _, tt := range tests {
+		players, limit, ok := parseList(tt.response)
+		if fmt.Sprint(players) != tt.players || ok != tt.ok || ok && limit != 50 {
+			t.Errorf("%q: got %v of %d, %v", tt.response, players, limit, ok)
+		}
+	}
+}
+
+func TestListPlayers(t *testing.T) {
+	pause(t)
+	answers := []string{"Changed the block at 159, -45, 904", "There are 1 of a max of 50 players online: zoe"}
+	asked := 0
+	command := func(cmd string) (string, error) {
+		answer := answers[min(asked, len(answers)-1)]
+		asked++
+		return answer, nil
+	}
+	players, limit, err := listPlayers(command)
+	if err != nil || fmt.Sprint(players) != "[zoe]" || limit != 50 || asked != 2 {
+		t.Errorf("got %v of %d, %v, after %d tries", players, limit, err, asked)
+	}
+
+	answers, asked = answers[:1], 0
+	if _, _, err := listPlayers(command); !errors.Is(err, errNotList) || asked != listTries {
+		t.Errorf("got %v after %d tries", err, asked)
+	}
+}
+
+func TestReconcile(t *testing.T) {
+	pause(t)
+	clock(t, time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC))
+	journal(t)
+	api, calls := fakeSlack(t)
+	bridge := &Bridge{slack: api, channelID: "C1"}
+	answer := "There are 2 of a max of 50 players online: zoe, adam"
+	command := func(string) (string, error) { return answer, nil }
+
+	bridge.reconcile(command, "addr")
+	// the answer of another RCON client: nobody leaves, nobody joins
+	answer = "Successfully filled 2 block(s), -30, 1040, adam"
+	bridge.reconcile(command, "addr")
+	if got := playersText(bridge.presence.Players); got != "Players: adam, zoe" {
+		t.Errorf("got %q", got)
+	}
+	if !bridge.state.Is("rcon", "connected") {
+		t.Error("the link is not connected")
+	}
+	answer = "There are 1 of a max of 50 players online: zoe"
+	bridge.reconcile(command, "addr")
+	// a server that does not answer has nobody online
+	bridge.reconcile(func(string) (string, error) { return "", errors.New("connection refused") }, "addr")
+
+	want := []string{"Players: adam, zoe", "Players: ~adam~, zoe", "Players: ~adam~, ~zoe~"}
+	if len(*calls) != len(want) {
+		t.Fatalf("got %d calls, want %d: %v", len(*calls), len(want), *calls)
+	}
+	for i, w := range want {
+		if got := (*calls)[i].Get("text"); got != w {
+			t.Errorf("call %d: got %q, want %q", i, got, w)
+		}
 	}
 }
 

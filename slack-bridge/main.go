@@ -241,19 +241,27 @@ func (b *Bridge) HandleLog(event LogEvent) {
 	}
 }
 
-// poll reconciles the list with the server. A server that does not answer
-// has nobody online.
+// reconcile makes the list agree with the server. A server that does not
+// answer has nobody online. An answer that is not a list changes nothing.
+func (b *Bridge) reconcile(command func(cmd string) (string, error), addr string) {
+	players, _, err := listPlayers(command)
+	if errors.Is(err, errNotList) {
+		log.Println("poll:", err)
+		return
+	}
+	if err != nil {
+		b.state.Set("rcon", "unreachable "+err.Error())
+	} else {
+		b.state.Set("rcon", "connected to "+addr)
+	}
+	if err := b.SyncPlayers(players); err != nil {
+		log.Println("poll:", err)
+	}
+}
+
 func (b *Bridge) poll(rcon *Rcon, interval time.Duration) {
 	for {
-		players, err := rcon.Players()
-		if err != nil {
-			b.state.Set("rcon", "unreachable "+err.Error())
-		} else {
-			b.state.Set("rcon", "connected to "+rcon.addr)
-		}
-		if err := b.SyncPlayers(players); err != nil {
-			log.Println("poll:", err)
-		}
+		b.reconcile(rcon.Command, rcon.addr)
 		time.Sleep(interval)
 	}
 }
