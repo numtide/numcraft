@@ -12,28 +12,22 @@ func today() string {
 	return now().Format(time.DateOnly)
 }
 
-// Player stays on the list after they leave, so that the message shows who
-// played today.
+// a player stays on the list after they leave, so that the message shows who
+// played today
 type Player struct {
 	Name string
 	Left bool
 }
 
-// Presence is the list of the day, and the Slack message that shows it.
 type Presence struct {
 	Players []Player
-	// so that the server gets at most one new message a day
+	// the message of the day: the channel gets at most one new message a day
 	TS  string
 	Day string
 }
 
 func (p *Presence) present() bool {
-	for _, player := range p.Players {
-		if !player.Left {
-			return true
-		}
-	}
-	return false
+	return len(p.online()) > 0
 }
 
 func (p *Presence) online() map[string]bool {
@@ -46,8 +40,7 @@ func (p *Presence) online() map[string]bool {
 	return online
 }
 
-// join reports whether anything changed.
-func (p *Presence) join(name string) bool {
+func (p *Presence) join(name string) (changed bool) {
 	// a session that runs over midnight keeps the message it started with
 	if !p.present() && p.Day != today() {
 		p.Players = nil
@@ -66,8 +59,7 @@ func (p *Presence) join(name string) bool {
 	return true
 }
 
-// leave reports whether anything changed.
-func (p *Presence) leave(name string) bool {
+func (p *Presence) leave(name string) (changed bool) {
 	for i, player := range p.Players {
 		if player.Name == name && !player.Left {
 			p.Players[i].Left = true
@@ -77,9 +69,7 @@ func (p *Presence) leave(name string) bool {
 	return false
 }
 
-// leaveAll reports whether anything changed.
-func (p *Presence) leaveAll() bool {
-	changed := false
+func (p *Presence) leaveAll() (changed bool) {
 	for i, player := range p.Players {
 		if !player.Left {
 			p.Players[i].Left = true
@@ -90,13 +80,13 @@ func (p *Presence) leaveAll() bool {
 }
 
 // a name goes into Slack mrkdwn, and inside a strikethrough once the player
-// left. A "~" would cut the strikethrough short.
+// left: a "~" would cut the strikethrough short
 var nameEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "~", "˜")
 
 // unlike a name, a chat line is not inside a strikethrough, so its "~" can stay
 var bodyEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-// one entry per name, in first-join order so that edits do not reshuffle it.
+// in first-join order, so that an edit does not reshuffle the names
 func playersText(players []Player) string {
 	if len(players) == 0 {
 		return "*everybody left*"

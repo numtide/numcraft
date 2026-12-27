@@ -1,34 +1,10 @@
 # minecraft-slack-bridge
 
-A little tool that lets us know in Slack whenever someone plays on the
-Minecraft server, and bridges the chat.
+Shows in Slack who plays on the Minecraft server, and bridges the chat.
 
 ## How it works
 
-This is all very eventually-consistent.
-
-The bridge has two modes for the players. The chat comes from the server log
-in the two modes.
-
-- RCON mode, the default. It tails the server log for joins and leaves, and
-  polls the player list over RCON every few seconds to catch what the log
-  missed. The server has one answer buffer for all RCON clients, so the bridge
-  accepts only an answer that has the full form of a list.
-- Management mode. It connects to the [Minecraft Server Management
-  Protocol][msmp] of the server (Minecraft 1.21.9 and later), which is
-  JSON-RPC 2.0 over a WebSocket. It asks for the player list at each
-  connection and every 30 seconds, and the server sends a notification for
-  each join and leave. The joins and leaves of the log are not used. No other
-  client can change these answers.
-
-In management mode, a lost connection changes nothing at first. The bridge
-connects again after 1 second, then 2, up to 30. The names get their
-strikethrough when the server says that it stops, or when the connection
-stays away for 1 minute.
-
-[msmp]: https://minecraft.wiki/w/Minecraft_Server_Management_Protocol
-
-- When the first player joins, it posts a message on Slack.
+- When the first player of the day joins, it posts a message on Slack.
 - When players join or leave, it updates the message with the names of the
   players. A name gets a strikethrough when the player leaves.
 - When the server stops, it strikes through all the names. Whether the
@@ -38,13 +14,31 @@ stays away for 1 minute.
 - Each reply in that thread goes to the game, for the Slack users of the
   mapping. Messages elsewhere in the channel stay out.
 
-The server gets at most one new message a day. The later sessions of the day
-update that message, so the channel stays quiet. A session that runs over
-midnight keeps the message it started with. A restart of the bridge in the
-middle of the day posts a fresh message.
+The channel gets at most one new message a day. The later sessions of the day
+update that message. A session that runs over midnight keeps the message it
+started with. A restart of the bridge posts a new message.
 
-NOTE: If the message doesn't show up, check that the bot is invited to the
-channel.
+If the message does not show up, check that the bot is in the channel.
+
+The chat always comes from the server log. The players come from one of two
+sources:
+
+- RCON mode, the default. It reads the joins and leaves from the server log,
+  and polls the player list over RCON every 8 seconds to catch what the log
+  missed. The server has one answer buffer for all RCON clients, so the bridge
+  accepts only an answer that has the full form of a list.
+- Management mode. It connects to the [Minecraft Server Management
+  Protocol][msmp] of the server (Minecraft 1.21.9 and later), which is
+  JSON-RPC 2.0 over a WebSocket. It asks for the player list at each
+  connection and every 30 seconds, and the server sends a notification for
+  each join and leave. The joins and leaves of the log are not used.
+
+In management mode, a lost connection changes nothing at first. The bridge
+connects again after 1 second, then 2, up to 30. The names get their
+strikethrough when the server says that it stops, or when the connection
+stays away for 1 minute.
+
+[msmp]: https://minecraft.wiki/w/Minecraft_Server_Management_Protocol
 
 ## Commands
 
@@ -88,8 +82,7 @@ management-server-secret=<the content of the file>
 management-server-tls-enabled=false
 ```
 
-TLS is off because the listener is on loopback only, and the firewall does
-not open the port.
+The firewall does not open the port.
 
 The bot needs the `chat:write` and `chat:write.customize` scopes, and the
 `message.channels` event in Socket Mode.

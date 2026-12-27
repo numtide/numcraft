@@ -29,20 +29,20 @@ var (
 	logVersion  = regexp.MustCompile(`Starting minecraft server version (\S+)`)
 )
 
-// command splits "!help me" into "help" and "me".
-func splitCommand(text string) (name, rest string, ok bool) {
-	if !strings.HasPrefix(text, "!") {
-		return "", "", false
+// an unknown "!word" is not a command, so that it stays chat
+func splitCommand(text string) (name string, ok bool) {
+	rest, ok := strings.CutPrefix(text, "!")
+	if !ok {
+		return "", false
 	}
-	name, rest, _ = strings.Cut(strings.TrimPrefix(text, "!"), " ")
+	name, _, _ = strings.Cut(rest, " ")
 	switch name {
 	case "help", "status":
-		return name, strings.TrimSpace(rest), true
+		return name, true
 	}
-	return "", "", false
+	return "", false
 }
 
-// allow tells whether the user may run a command now.
 func (b *Bridge) allow(user string) bool {
 	b.Lock()
 	defer b.Unlock()
@@ -56,8 +56,7 @@ func (b *Bridge) allow(user string) bool {
 	return true
 }
 
-// HandleCommand answers a command in the thread of the message that holds it.
-func (b *Bridge) HandleCommand(ev *slackevents.MessageEvent, name, rest string) error {
+func (b *Bridge) HandleCommand(ev *slackevents.MessageEvent, name string) error {
 	if !b.allow(ev.User) {
 		log.Printf("command: %s from %s dropped, too soon after the last one", name, ev.User)
 		return nil
@@ -91,8 +90,6 @@ func (b *Bridge) players() ([]string, int, error) {
 	return listPlayers(b.command)
 }
 
-// status asks the server over RCON, and reads the start of the server log for
-// what RCON does not tell.
 func (b *Bridge) status() string {
 	lines := []string{"*Server status*"}
 	players, limit, err := b.players()
@@ -123,8 +120,7 @@ func (b *Bridge) status() string {
 	return strings.Join(lines, "\n")
 }
 
-// tickLine reads the answer of "tick query". It gives nothing when the
-// answer has another shape.
+// "" when the answer of "tick query" has another shape
 func tickLine(response string) string {
 	average := tickAverage.FindStringSubmatch(response)
 	if average == nil {
@@ -145,8 +141,8 @@ func tickLine(response string) string {
 	return fmt.Sprintf("Tick rate: %.1f of %.1f per second (%.1f ms for each tick)", tps, target, ms)
 }
 
-// logHead reads the version and the start time from the first lines of the
-// server log. The server starts a new file at each start.
+// the server starts a new log at each start, so its first line has the
+// start time
 func logHead(path string) (version string, started time.Time) {
 	file, err := os.Open(path)
 	if err != nil {

@@ -23,14 +23,17 @@ const (
 	notifyStopping   = "minecraft:notification/server/stopping"
 )
 
-// variables so that the tests do not wait
-var (
+const (
 	managementTimeout = 10 * time.Second
 	// the list again at this interval: it repairs a missed notification, and
 	// its answer shows that the connection is alive
 	managementResync = 30 * time.Second
 	// longer than two intervals with no message: the connection is dead
 	managementSilence = 75 * time.Second
+)
+
+// variables so that the tests do not wait
+var (
 	// a restart of the server is shorter than this, a server that is gone is not
 	managementDown     = time.Minute
 	managementBackoff  = time.Second
@@ -52,7 +55,6 @@ func (e *rpcError) Error() string {
 	return fmt.Sprintf("management: error %d: %s %s", e.Code, e.Message, e.Data)
 }
 
-// rpcMessage is a request, an answer or a notification.
 type rpcMessage struct {
 	Version string          `json:"jsonrpc"`
 	ID      *int64          `json:"id,omitempty"`
@@ -81,11 +83,10 @@ func playerNames(raw json.RawMessage) ([]string, error) {
 	return names, nil
 }
 
-// Management keeps one connection to the management server.
 type Management struct {
 	url    string
 	secret string
-	// notify gets each notification, in the order of the connection
+	// gets each notification, in the order of the connection
 	notify func(method string, params json.RawMessage)
 
 	sync.Mutex
@@ -94,9 +95,8 @@ type Management struct {
 	pending map[int64]func(result json.RawMessage, err error)
 }
 
-// request sends a call. The answer with the same id goes to done, in the
-// order of the connection with the notifications, so done must not wait for
-// another answer.
+// the answer goes to done in the order of the connection, with the
+// notifications, so done must not wait for another answer
 func (m *Management) request(method string, done func(result json.RawMessage, err error)) (int64, error) {
 	m.Lock()
 	defer m.Unlock()
@@ -121,7 +121,7 @@ func (m *Management) take(id int64) func(result json.RawMessage, err error) {
 	return done
 }
 
-// Call sends a call and waits for its answer. Not for use in notify or done.
+// Call waits for the answer: not for use in notify or done
 func (m *Management) Call(method string, result any) error {
 	answer := make(chan error, 1)
 	id, err := m.request(method, func(raw json.RawMessage, err error) {
@@ -142,8 +142,7 @@ func (m *Management) Call(method string, result any) error {
 	}
 }
 
-// Players gives who is online, and how many the server lets in.
-func (m *Management) Players() ([]string, int, error) {
+func (m *Management) Players() (names []string, limit int, _ error) {
 	var raw json.RawMessage
 	if err := m.Call(methodPlayers, &raw); err != nil {
 		return nil, 0, err
@@ -152,15 +151,12 @@ func (m *Management) Players() ([]string, int, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	var limit int
 	if err := m.Call(methodMaxPlayers, &limit); err != nil {
 		return nil, 0, err
 	}
 	return names, limit, nil
 }
 
-// session connects, runs connected, and then handles the messages until the
-// connection ends.
 func (m *Management) session(ctx context.Context, connected func()) error {
 	dialer := websocket.Dialer{HandshakeTimeout: managementTimeout}
 	header := http.Header{"Authorization": {"Bearer " + m.secret}}
@@ -234,12 +230,12 @@ func (b *Bridge) managementEvent(method string, params json.RawMessage) {
 	}
 }
 
-// manage makes the list agree with the management server: the full list at
-// each connection and at each interval, a notification for each join and
-// leave between. A lost connection changes nothing at first, because a
-// short one says nothing about the players. The names get their
+// the full list at each connection and at each interval, a notification for
+// each join and leave between. A lost connection changes nothing at first,
+// because a short one says nothing about the players. The names get their
 // strikethrough when the server says that it stops, or when it stays away.
-func (b *Bridge) manage(ctx context.Context, m *Management) {
+func (b *Bridge) manage(ctx context.Context) {
+	m := b.management
 	m.notify = b.managementEvent
 	pause := managementBackoff
 	var lost time.Time

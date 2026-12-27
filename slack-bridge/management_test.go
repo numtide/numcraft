@@ -14,8 +14,8 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-// fakeManagement answers like the management server of the game. Before
-// each answer it sends one with another id, which the client must not take.
+// before each answer it sends one with another id, which the client must
+// not take
 type fakeManagement struct {
 	sync.Mutex
 	url     string
@@ -99,7 +99,7 @@ func (f *fakeManagement) push(method string, params json.RawMessage) {
 	f.conn.WriteJSON(rpcMessage{Version: "2.0", Method: method, Params: params})
 }
 
-// drop cuts the connection with no notification, as a crash does.
+// no notification, as in a crash
 func (f *fakeManagement) drop() {
 	f.Lock()
 	defer f.Unlock()
@@ -116,13 +116,12 @@ func quick(t *testing.T, down time.Duration) {
 	})
 }
 
-// manage runs the bridge on the management server until stop.
 func manage(t *testing.T, bridge *Bridge, f *fakeManagement) (stop func()) {
 	bridge.management = &Management{url: f.url, secret: "secret"}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		bridge.manage(ctx, bridge.management)
+		bridge.manage(ctx)
 		close(done)
 	}()
 	stop = sync.OnceFunc(func() {

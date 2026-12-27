@@ -58,8 +58,8 @@ func parseLine(line string) (LogEvent, bool) {
 	return LogEvent{}, false
 }
 
-// tailLog follows the file through the rotation at every server restart:
-// Minecraft gzips latest.log and starts a new one.
+// follows the file through the rotation at every server restart: Minecraft
+// gzips latest.log and starts a new one
 func tailLog(path string, interval time.Duration, fn func(LogEvent), report func(state string)) {
 	var file *os.File
 	var reader *bufio.Reader
@@ -101,7 +101,6 @@ func tailLog(path string, interval time.Duration, fn func(LogEvent), report func
 	}
 }
 
-// rotated reports whether path is another file now, or got truncated.
 func rotated(file *os.File, path string) bool {
 	current, err := os.Stat(path)
 	if err != nil {
