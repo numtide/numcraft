@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -122,28 +124,62 @@ func (r *Rcon) Close() {
 	}
 }
 
+var (
+	listAnswer = regexp.MustCompile(`^There are (\d+) of a max of (\d+) players online:(.*)$`)
+	playerName = regexp.MustCompile(`^[A-Za-z0-9_.*-]{1,32}$`)
+
+	errNotList = errors.New("rcon: the answer to list is not a list")
+	listPause  = 200 * time.Millisecond
+)
+
+const listTries = 3
+
 // parseList reads "There are 2 of a max of 20 players online: zoe, adam".
-func parseList(response string) []string {
-	_, after, ok := strings.Cut(response, ":")
-	if !ok {
-		return nil
+// The server has one answer buffer for all RCON clients, so an answer can
+// hold text for another client: only the whole form with the right number
+// of names is a list.
+func parseList(response string) (players []string, limit int, ok bool) {
+	m := listAnswer.FindStringSubmatch(strings.TrimRight(response, "\r\n "))
+	if m == nil {
+		return nil, 0, false
 	}
-	var players []string
-	for _, name := range strings.Split(after, ",") {
-		if name = strings.TrimSpace(name); name != "" {
+	count, err := strconv.Atoi(m[1])
+	if err != nil {
+		return nil, 0, false
+	}
+	if limit, err = strconv.Atoi(m[2]); err != nil {
+		return nil, 0, false
+	}
+	if names := strings.TrimSpace(m[3]); names != "" {
+		for _, name := range strings.Split(names, ",") {
+			if name = strings.TrimSpace(name); !playerName.MatchString(name) {
+				return nil, 0, false
+			}
 			players = append(players, name)
 		}
 	}
-	return players
+	if len(players) != count {
+		return nil, 0, false
+	}
+	return players, limit, true
 }
 
-// Players asks the server who is online.
-func (r *Rcon) Players() ([]string, error) {
-	response, err := r.Command("list")
-	if err != nil {
-		return nil, err
+// listPlayers asks the server who is online, and how many it lets in. It
+// asks again when the answer is not a list, and gives errNotList at the end.
+func listPlayers(command func(cmd string) (string, error)) ([]string, int, error) {
+	for try := 0; try < listTries; try++ {
+		if try > 0 {
+			time.Sleep(listPause)
+		}
+		response, err := command("list")
+		if err != nil {
+			return nil, 0, err
+		}
+		if players, limit, ok := parseList(response); ok {
+			return players, limit, nil
+		}
 	}
-	return parseList(response), nil
+	return nil, 0, errNotList
 }
 
 // Tell shows a line from Slack to everybody in the game.

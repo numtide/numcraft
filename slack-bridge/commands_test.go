@@ -90,9 +90,10 @@ func TestLogHead(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
+	pause(t)
 	clock(t, time.Date(2026, 11, 7, 20, 27, 40, 100e6, time.Local))
 	answers := map[string]string{
-		"list":       "There are 2 of a max of 50 players online: zoe, <adam>",
+		"list":       "There are 2 of a max of 50 players online: zoe, adam",
 		"tick query": "The game is running normallyTarget tick rate: 20.0 per second.\nAverage time per tick: 3.2ms (Target: 50.0ms)",
 	}
 	bridge := &Bridge{
@@ -100,7 +101,7 @@ func TestStatus(t *testing.T) {
 		command: func(cmd string) (string, error) { return answers[cmd], nil },
 	}
 	want := "*Server status*\n" +
-		"Players: 2 of 50 (zoe, &lt;adam&gt;)\n" +
+		"Players: 2 of 50 (zoe, adam)\n" +
 		"Version: 1.21.11\n" +
 		"Tick rate: 20.0 of 20.0 per second (3.2 ms for each tick)\n" +
 		"Uptime: 2h 30m"
@@ -113,6 +114,12 @@ func TestStatus(t *testing.T) {
 	bridge.logPath = "/absent"
 	answers["list"] = "There are 0 of a max of 50 players online:"
 	if got, want := bridge.status(), "*Server status*\nPlayers: 0 of 50"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// the answer of another RCON client
+	answers["list"] = "Changed the block at 159, -45, 904"
+	if got, want := bridge.status(), "*Server status*\nPlayers: not available"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 
