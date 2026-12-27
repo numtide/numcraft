@@ -10,6 +10,10 @@ let
   profile = "${config.users.users.minecraft.home}/.local/state/nix/profiles/numcraft";
   game = if cfg.useProfile then profile else cfg.package;
   slackBridgePackage = self.packages.${pkgs.stdenv.hostPlatform.system}.slack-bridge;
+  generateSecret = cfg.management.enable && cfg.management.secretFile == null;
+  managementSecretFile =
+    if generateSecret then "/var/lib/numcraft-management/secret" else cfg.management.secretFile;
+  managementCredential = lib.optional cfg.management.enable "management-secret:${managementSecretFile}";
 in
 {
   options.services.numcraft = {
@@ -81,10 +85,13 @@ in
       };
 
       secretFile = lib.mkOption {
-        type = lib.types.str;
+        type = lib.types.nullOr lib.types.path;
+        default = null;
         description = ''
           Path of the file with the secret of the management server: 40
-          letters and digits. The user minecraft must be able to read it.
+          letters and digits. Only root needs to read it. With `null`,
+          the machine makes a random secret at the first start and keeps
+          it in `/var/lib/numcraft-management/secret`.
         '';
       };
     };
@@ -105,13 +112,46 @@ in
     systemd.services.minecraft-server.preStart = lib.mkForce ''
       export RCON_PASSWORD_FILE=${cfg.rconPasswordFile}
       ${lib.optionalString cfg.management.enable ''
-        export MANAGEMENT_SECRET_FILE=${cfg.management.secretFile}
+        export MANAGEMENT_SECRET_FILE=$CREDENTIALS_DIRECTORY/management-secret
         export MANAGEMENT_PORT=${toString cfg.management.port}
       ''}
       ${game}/bin/numcraft-install
     '';
     systemd.services.minecraft-server.serviceConfig.ExecStart =
       lib.mkForce "${game}/bin/numcraft-server";
+
+    systemd.services.minecraft-server.serviceConfig.LoadCredential = managementCredential;
+
+    systemd.services.numcraft-management-secret = lib.mkIf generateSecret {
+      description = "Make the secret of the management server";
+      before = [
+        "minecraft-server.service"
+        "minecraft-slack-bridge.service"
+      ];
+      requiredBy = [
+        "minecraft-server.service"
+        "minecraft-slack-bridge.service"
+      ];
+      path = [ pkgs.coreutils ];
+      script = ''
+        set -o pipefail
+        cd "$STATE_DIRECTORY"
+        if [[ ! -e secret ]]; then
+          # no reader that stops early: tr would fail on the closed pipe
+          secret=$(head -c 256 /dev/urandom | base64 -w0 | tr -dc A-Za-z0-9)
+          [[ ''${#secret} -ge 40 ]]
+          printf %s "''${secret:0:40}" > secret.tmp
+          mv secret.tmp secret
+        fi
+      '';
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        StateDirectory = "numcraft-management";
+        StateDirectoryMode = "0700";
+        UMask = "0077";
+      };
+    };
 
     systemd.services.numcraft-seed = lib.mkIf cfg.useProfile {
       description = "Put a first version of the game into its profile";
@@ -240,7 +280,7 @@ in
           "slack-app-token:${cfg.slackAppTokenFile}"
           "rcon-password:${cfg.rconPasswordFile}"
         ]
-        ++ lib.optional cfg.management.enable "management-secret:${cfg.management.secretFile}";
+        ++ managementCredential;
 
         ExecStart = lib.getExe slackBridgePackage;
 

@@ -5,7 +5,6 @@ let
   inherit (pkgs) lib;
   minecraftVersion = (lib.importTOML ../../minecraft.toml).neoforge.minecraft_version;
   rconSecret = "test-secret";
-  secret = "0123456789abcdefghijABCDEFGHIJ0123456789";
   file = text: "${pkgs.writeText "secret" text}";
 in
 pkgs.testers.runNixOSTest {
@@ -20,10 +19,7 @@ pkgs.testers.runNixOSTest {
       rconPasswordFile = file rconSecret;
       slackBotTokenFile = file rconSecret;
       slackAppTokenFile = file rconSecret;
-      management = {
-        enable = true;
-        secretFile = file secret;
-      };
+      management.enable = true;
     };
     environment.systemPackages = [ pkgs.websocat ];
     virtualisation.memorySize = 4096;
@@ -34,12 +30,20 @@ pkgs.testers.runNixOSTest {
 
   testScript = ''
     import json
+    import time
 
     start_all()
     server.wait_for_unit("minecraft-server.service")
     server.wait_for_open_port(25585)
 
-    def call(method, secret="${secret}"):
+    secret_path = "/var/lib/numcraft-management/secret"
+    assert server.succeed(f"stat -c '%U %a' {secret_path}").strip() == "root 600"
+    assert server.succeed("stat -c '%U %a' /var/lib/numcraft-management").strip() == "root 700"
+    generated = server.succeed(f"cat {secret_path}")
+    assert len(generated) == 40 and generated.isalnum() and generated.isascii(), generated
+    server.fail(f"journalctl -b | grep -F {generated}")
+
+    def call(method, secret=generated):
         request = json.dumps({"jsonrpc": "2.0", "id": 7, "method": method})
         out = server.succeed(
             f"echo '{request}' | websocat -n1 --header='Authorization: Bearer {secret}' ws://127.0.0.1:25585 2>&1 || true"
@@ -65,11 +69,13 @@ pkgs.testers.runNixOSTest {
         assert name in methods, f"{name} is not in {methods}"
 
     assert result("minecraft:players") == [], "a player without a client"
-    # the management server listens before the world is loaded, and the
-    # RCON listener starts last
-    assert not result("minecraft:server/status")["started"]
-    server.wait_for_open_port(25575)
-    status = result("minecraft:server/status")
+    # the management server listens before the world is loaded, and
+    # "started" comes some seconds after the "Done" line
+    for _ in range(60):
+        status = result("minecraft:server/status")
+        if status["started"]:
+            break
+        time.sleep(2)
     assert status["started"] and status["version"]["name"] == "${minecraftVersion}", status
     assert status.get("players", []) == [], status
     assert result("minecraft:serversettings/max_players") == 50
@@ -92,5 +98,15 @@ pkgs.testers.runNixOSTest {
 
     # a stop with the bridge connected must not run into the stop timeout
     server.succeed("timeout 75 systemctl stop minecraft-server.service")
+
+    # the secret stays the same across a start and a boot
+    server.succeed("systemctl restart numcraft-management-secret.service")
+    assert server.succeed(f"cat {secret_path}") == generated
+    server.shutdown()
+    server.start()
+    server.wait_for_unit("minecraft-server.service")
+    server.wait_for_open_port(25585)
+    assert server.succeed(f"cat {secret_path}") == generated
+    assert "minecraft:players" in call("rpc.discover")
   '';
 }
