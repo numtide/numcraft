@@ -84,11 +84,18 @@ func (b *Bridge) HandleCommand(ev *slackevents.MessageEvent, name, rest string) 
 	})
 }
 
+func (b *Bridge) players() ([]string, int, error) {
+	if b.management != nil {
+		return b.management.Players()
+	}
+	return listPlayers(b.command)
+}
+
 // status asks the server over RCON, and reads the start of the server log for
 // what RCON does not tell.
 func (b *Bridge) status() string {
 	lines := []string{"*Server status*"}
-	players, limit, err := listPlayers(b.command)
+	players, limit, err := b.players()
 	switch {
 	case errors.Is(err, errNotList):
 		lines = append(lines, "Players: not available")
