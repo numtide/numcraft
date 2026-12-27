@@ -1,4 +1,3 @@
-# server.properties of the game
 {
   accepts-transfers = false;
   allow-flight = false;
@@ -37,8 +36,8 @@
   network-compression-threshold = 256;
   online-mode = true;
   op-permission-level = 4;
-  # Never pause: a paused server loads no chunk, so a command sent
-  # through RCON while no player is online cannot change the world.
+  # a paused server loads no chunk, so an RCON command with no player
+  # online could not change the world
   pause-when-empty-seconds = -1;
   player-idle-timeout = 0;
   prevent-proxy-connections = false;

@@ -7,62 +7,25 @@
 }:
 let
   cfg = config.services.numcraft;
+  packages = self.packages.${pkgs.stdenv.hostPlatform.system};
   profile = "${config.users.users.minecraft.home}/.local/state/nix/profiles/numcraft";
-  game = if cfg.useProfile then profile else cfg.package;
-  slackBridgePackage = self.packages.${pkgs.stdenv.hostPlatform.system}.slack-bridge;
-  generateSecret = cfg.management.enable && cfg.management.secretFile == null;
-  managementSecretFile =
-    if generateSecret then "/var/lib/numcraft-management/secret" else cfg.management.secretFile;
-  managementCredential = lib.optional cfg.management.enable "management-secret:${managementSecretFile}";
+  game = if cfg.useProfile then profile else packages.server;
+  managementCredential = lib.optional cfg.management.enable "management-secret:/var/lib/numcraft-management/secret";
 in
 {
   options.services.numcraft = {
     enable = lib.mkEnableOption "the Numtide Minecraft server with a Slack chat bridge";
 
-    package = lib.mkOption {
-      type = lib.types.package;
-      default = self.packages.${pkgs.stdenv.hostPlatform.system}.server;
-      defaultText = lib.literalExpression "numcraft.packages.\${system}.server";
-      description = "The game: the server, the mods, the data pack, the whitelist and the properties.";
-    };
-
     useProfile = lib.mkOption {
       type = lib.types.bool;
       default = false;
       description = ''
-        Start the game from the Nix profile `numcraft` of the user
-        minecraft, `~/.local/state/nix/profiles/numcraft`. That user can
-        then put a new version into it and restart the server, with no new
-        system and without root. `package` is only the first version.
+        Start the game from the Nix profile
+        `~/.local/state/nix/profiles/numcraft` of the user minecraft. That
+        user can put a new version into it and restart the server, with no
+        new system and without root. The package `server` of this flake is
+        only the first version.
       '';
-    };
-
-    slackChannelId = lib.mkOption {
-      type = lib.types.str;
-      description = "Slack channel ID to bridge messages to/from";
-      example = "C09R5MZU346";
-    };
-
-    memory = {
-      min = lib.mkOption {
-        type = lib.types.strMatching "[1-9][0-9]*[MG]";
-        default = "1G";
-        description = "Start size of the Java heap of the server (-Xms)";
-      };
-
-      max = lib.mkOption {
-        type = lib.types.strMatching "[1-9][0-9]*[MG]";
-        default = "2G";
-        description = "Largest size of the Java heap of the server (-Xmx)";
-      };
-    };
-
-    slackUserMapping = lib.mkOption {
-      type = lib.types.attrsOf lib.types.str;
-      description = "Mapping of Slack user IDs to Minecraft usernames";
-      example = {
-        U1UFT3X3J = "zimbatm";
-      };
     };
 
     rconPasswordFile = lib.mkOption {
@@ -70,59 +33,84 @@ in
       description = "Path of the file with the RCON password. The user minecraft must be able to read it.";
     };
 
-    management = {
-      enable = lib.mkEnableOption ''
-        the Minecraft Server Management Protocol on 127.0.0.1, with no TLS
-        because it is on loopback only. The Slack bridge then gets the
-        players from it and not from RCON. The game in `package`, or in the
-        profile, must be a version that knows `MANAGEMENT_SECRET_FILE`
-      '';
+    management.enable = lib.mkEnableOption ''
+      the Minecraft Server Management Protocol on 127.0.0.1:25585. The
+      firewall does not open the port. The Slack bridge then gets the
+      players from it and not from RCON. The machine makes the secret at
+      the first start and keeps it in `/var/lib/numcraft-management/secret`.
+      The game in the profile must be a version that reads
+      `MANAGEMENT_SECRET_FILE`
+    '';
 
-      port = lib.mkOption {
-        type = lib.types.port;
-        default = 25585;
-        description = "Port of the management server on 127.0.0.1. The firewall does not open it.";
-      };
+    slackChannelId = lib.mkOption {
+      type = lib.types.str;
+      description = "ID of the Slack channel that the bridge joins to the game chat.";
+      example = "C0123456789";
+    };
 
-      secretFile = lib.mkOption {
-        type = lib.types.nullOr lib.types.path;
-        default = null;
-        description = ''
-          Path of the file with the secret of the management server: 40
-          letters and digits. Only root needs to read it. With `null`,
-          the machine makes a random secret at the first start and keeps
-          it in `/var/lib/numcraft-management/secret`.
-        '';
+    slackUserMapping = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      description = "Minecraft user names by Slack user ID.";
+      example = {
+        U0123456789 = "steve";
       };
     };
 
     slackBotTokenFile = lib.mkOption {
       type = lib.types.str;
-      description = "Path of the file with the Slack Bot OAuth Token (xoxb-...). Only root needs to read it.";
+      description = "Path of the file with the Slack bot token (xoxb-...). Only root needs to read it.";
     };
 
     slackAppTokenFile = lib.mkOption {
       type = lib.types.str;
-      description = "Path of the file with the Slack App-Level Token for Socket Mode (xapp-...). Only root needs to read it.";
+      description = "Path of the file with the Slack app-level token for Socket Mode (xapp-...). Only root needs to read it.";
     };
   };
 
   config = lib.mkIf cfg.enable {
-    # `${game}` can be the path of a profile, so nothing here may depend on its content
-    systemd.services.minecraft-server.preStart = lib.mkForce ''
-      export RCON_PASSWORD_FILE=${cfg.rconPasswordFile}
-      ${lib.optionalString cfg.management.enable ''
-        export MANAGEMENT_SECRET_FILE=$CREDENTIALS_DIRECTORY/management-secret
-        export MANAGEMENT_PORT=${toString cfg.management.port}
-      ''}
-      ${game}/bin/numcraft-install
-    '';
-    systemd.services.minecraft-server.serviceConfig.ExecStart =
-      lib.mkForce "${game}/bin/numcraft-server";
+    services.minecraft-server = {
+      enable = true;
+      eula = true;
+      package = packages.server;
+      # the package writes server.properties; this is for who reads a port here
+      serverProperties = import ./server/properties.nix;
+    };
 
-    systemd.services.minecraft-server.serviceConfig.LoadCredential = managementCredential;
+    # voice chat
+    networking.firewall.allowedUDPPorts = [ 24454 ];
 
-    systemd.services.numcraft-management-secret = lib.mkIf generateSecret {
+    # not openFirewall: it opens rcon.port too, and RCON has no encryption
+    # and no rate limit
+    networking.firewall.allowedTCPPorts = [ 25565 ];
+
+    systemd.services.minecraft-server = {
+      # `${game}` can be a profile: nothing here may depend on its content
+      preStart = lib.mkForce ''
+        export RCON_PASSWORD_FILE=${cfg.rconPasswordFile}
+        ${lib.optionalString cfg.management.enable ''
+          export MANAGEMENT_SECRET_FILE=$CREDENTIALS_DIRECTORY/management-secret
+          export MANAGEMENT_PORT=25585
+        ''}
+        ${game}/bin/numcraft-install
+      '';
+
+      # not jvmOpts: the unit puts those after the program name, where the
+      # start script hands them to the game, not to the JVM. Without a heap
+      # size the JVM takes a quarter of the memory of the host.
+      environment.JDK_JAVA_OPTIONS = "-Xms1G -Xmx2G";
+
+      serviceConfig = {
+        ExecStart = lib.mkForce "${game}/bin/numcraft-server";
+        LoadCredential = managementCredential;
+        # the group of the log files must be able to read them
+        UMask = lib.mkForce "0027";
+        # the nixpkgs module filters system calls, and a refused call kills
+        # the process: "sed -i" calls fchown, the JVM calls perf_event_open
+        SystemCallErrorNumber = "EPERM";
+      };
+    };
+
+    systemd.services.numcraft-management-secret = lib.mkIf cfg.management.enable {
       description = "Make the secret of the management server";
       before = [
         "minecraft-server.service"
@@ -164,13 +152,13 @@ in
         Group = "minecraft";
         ExecStart = [
           "${pkgs.coreutils}/bin/mkdir -p ${dirOf profile}"
-          "${config.nix.package}/bin/nix-env -p ${profile} --set ${cfg.package}"
+          "${config.nix.package}/bin/nix-env -p ${profile} --set ${packages.server}"
         ];
       };
     };
 
-    # A `stop` in the console of the game is not enough for a new version: the
-    # bridge must stop first, see below, and only systemd does that.
+    # a `stop` in the console of the game is not enough for a new version:
+    # the bridge must stop first (see partOf), and only systemd does that
     security.polkit = lib.mkIf cfg.useProfile {
       enable = true;
       extraConfig = ''
@@ -185,26 +173,9 @@ in
       '';
     };
 
-    # Voice chat UDP port
-    networking.firewall.allowedUDPPorts = [ 24454 ];
-
-    # Not openFirewall: it opens rcon.port too. RCON has no transport
-    # encryption and no rate limit, and the bridge reaches it on
-    # loopback.
-    networking.firewall.allowedTCPPorts = [ 25565 ];
-
-    services.minecraft-server = {
-      enable = true;
-      eula = true;
-      inherit (cfg) package;
-      # the package brings the whitelist and the properties; this is for who reads a port here
-      serverProperties = import ./server/properties.nix;
-    };
-
-    # The bridge has its own user. From the server it gets only the
-    # log directory, through the group minecraft-logs: the directory
-    # is setgid, so each log file gets that group, and with a mask of
-    # 0077 the server would create them unreadable for it.
+    # the bridge has its own user. From the server it gets only the log
+    # directory, through the group minecraft-logs: the directory is setgid,
+    # so each log file gets that group.
     users.groups.minecraft-logs = { };
     users.groups.minecraft-slack-bridge = { };
     users.users.minecraft-slack-bridge = {
@@ -215,34 +186,17 @@ in
     systemd.tmpfiles.rules = [
       "d /var/lib/minecraft/logs 2750 minecraft minecraft-logs -"
     ];
-    # Not jvmOpts: the unit puts those after the program name, where the
-    # start script hands them to the game, not to the JVM. Without a
-    # heap size the JVM takes a quarter of the memory of the host.
-    systemd.services.minecraft-server.environment.JDK_JAVA_OPTIONS =
-      "-Xms${cfg.memory.min} -Xmx${cfg.memory.max}";
 
-    systemd.services.minecraft-server.serviceConfig.UMask = lib.mkForce "0027";
-
-    # The nixpkgs module filters system calls. Without this, a
-    # refused call kills the process: "sed -i" calls fchown and
-    # the JVM calls perf_event_open.
-    systemd.services.minecraft-server.serviceConfig.SystemCallErrorNumber = "EPERM";
-
-    # Slack bridge for Numcraft
     systemd.services.minecraft-slack-bridge = {
       description = "Minecraft to Slack bidirectional bridge";
       after = [
         "minecraft-server.service"
         "network-online.target"
       ];
-      wants = [
-        "network-online.target"
-      ];
-      # The server waits forever for open RCON client threads on
-      # shutdown, and the bridge keeps one open. Without partOf, a
-      # stop with the bridge connected runs into the stop timeout
-      # and SIGKILL. With it and After=, systemd stops the bridge
-      # first.
+      wants = [ "network-online.target" ];
+      # the server waits forever for open RCON clients at shutdown, and the
+      # bridge is one. With partOf and After=, systemd stops the bridge
+      # first; without, a stop runs into the stop timeout and SIGKILL.
       partOf = [ "minecraft-server.service" ];
       wantedBy = [
         "multi-user.target"
@@ -261,7 +215,7 @@ in
       }
       // lib.optionalAttrs cfg.management.enable {
         MANAGEMENT_HOST = "127.0.0.1";
-        MANAGEMENT_PORT = toString cfg.management.port;
+        MANAGEMENT_PORT = "25585";
         MANAGEMENT_SECRET_FILE = "%d/management-secret";
       };
 
@@ -270,8 +224,7 @@ in
         User = "minecraft-slack-bridge";
         Group = "minecraft-slack-bridge";
 
-        # The directory and not the file: the server starts a new
-        # latest.log at each start.
+        # the directory: the server makes a new latest.log at each start
         BindReadOnlyPaths = [ "/var/lib/minecraft/logs:/run/minecraft-logs" ];
         InaccessiblePaths = [ "/var/lib/minecraft" ];
 
@@ -282,7 +235,7 @@ in
         ]
         ++ managementCredential;
 
-        ExecStart = lib.getExe slackBridgePackage;
+        ExecStart = lib.getExe packages.slack-bridge;
 
         Restart = "always";
         RestartSec = "10s";

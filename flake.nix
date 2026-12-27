@@ -9,6 +9,7 @@
       inherit (nixpkgs) lib;
       forAllSystems =
         f: lib.genAttrs lib.systems.flakeExposed (system: f nixpkgs.legacyPackages.${system});
+      forCheckSystems = lib.genAttrs [ "x86_64-linux" ];
     in
     {
       packages = forAllSystems (pkgs: rec {
@@ -22,40 +23,24 @@
         default = client;
       });
 
-      overlays.default = final: prev: {
-        numcraft-client = final.callPackage ./client/package.nix { };
-        numcraft-slack-bridge = final.callPackage ./slack-bridge/package.nix { };
-      };
-
-      checks = lib.genAttrs [ "x86_64-linux" ] (
+      checks = forCheckSystems (
         system:
         let
-          pkgs = nixpkgs.legacyPackages.${system};
+          args = {
+            inherit self;
+            pkgs = nixpkgs.legacyPackages.${system};
+          };
         in
-        lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          server-start = import ./checks/server-start {
-            inherit pkgs self;
-          };
-          management = import ./checks/management {
-            inherit pkgs self;
-          };
+        {
+          server-start = import ./checks/server-start args;
+          management = import ./checks/management args;
         }
       );
 
-      ci = lib.genAttrs [ "x86_64-linux" ] (system: {
-        inherit (self.packages.${system})
-          client
-          mrpack
-          server
-          slack-bridge
-          update
-          ;
-        inherit (self.checks.${system}) management server-start;
-      });
+      ci = forCheckSystems (
+        system: removeAttrs self.packages.${system} [ "default" ] // self.checks.${system}
+      );
 
-      nixosModules = rec {
-        numcraft = lib.modules.importApply ./nixos-module.nix { inherit self; };
-        default = numcraft;
-      };
+      nixosModules.default = lib.modules.importApply ./nixos-module.nix { inherit self; };
     };
 }
