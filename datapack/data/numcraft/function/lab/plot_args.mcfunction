@@ -1,5 +1,5 @@
-# Plots are 32 by 32 on a grid of 40, eight in a row, so paths of 8 blocks
-# stay between them. Plot 0 has its low corner at 48 32, clear of the arrival.
+# plots are 32 by 32 on a grid of 40, eight in a row: paths of 8 blocks stay between them
+# plot 0 has its low corner at 48 32, clear of the arrival point
 scoreboard players operation #x numcraft.var = @s numcraft.plot
 scoreboard players operation #x numcraft.var %= #8 numcraft.var
 scoreboard players operation #x numcraft.var *= #40 numcraft.var

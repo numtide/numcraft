@@ -1,6 +1,5 @@
-# The tag numcraft.in_lab means: the vault holds the survival state of @s.
-# The tag is set only after the save is verified, and nothing is wiped before
-# the tag is set.
+# numcraft.in_lab means: the vault holds the survival state of @s.
+# order: verify the save, then set the tag, then wipe.
 execute if entity @s[tag=numcraft.in_lab] run return 1
 function numcraft:lab/state_sync
 execute unless score @s numcraft.id matches 0.. run function numcraft:lab/allocate
