@@ -1,17 +1,16 @@
-# Minecraft configuration loaded from minecraft.toml and whitelist.toml
 { pkgs, lib }:
 let
   data = lib.importTOML ./minecraft.toml;
-  whitelistData = lib.importTOML ./whitelist.toml;
 
-  fetchMod =
-    _name: info:
-    pkgs.fetchurl {
-      url = "https://cdn.modrinth.com/data/${info.modrinth_id}/versions/${info.version_id}/${info.filename}";
-      hash = info.hash;
-    };
-
-  filterMods = pred: lib.mapAttrs fetchMod (lib.filterAttrs (_name: pred) data.mods);
+  modsFor =
+    side:
+    lib.mapAttrs (
+      _: info:
+      pkgs.fetchurl {
+        url = "https://cdn.modrinth.com/data/${info.modrinth_id}/versions/${info.version_id}/${info.filename}";
+        inherit (info) hash;
+      }
+    ) (lib.filterAttrs (_: info: info.${side} or false) data.mods);
 
   neoforgeServer = pkgs.stdenv.mkDerivation {
     pname = "neoforge-server";
@@ -68,9 +67,6 @@ let
     '';
   };
 
-  serverMods = filterMods (info: info.server or false);
-  clientMods = filterMods (info: info.client or false);
-
   serversDat =
     pkgs.runCommand "servers-dat"
       {
@@ -96,21 +92,14 @@ let
 in
 {
   inherit neoforgeServer serversDat;
+  inherit (data) mods;
 
   minecraftVersion = data.neoforge.minecraft_version;
   neoforgeVersion = data.neoforge.version;
-  serverName = data.server.name;
   serverAddress = data.server.address;
 
-  whitelist = whitelistData.players;
+  whitelist = (lib.importTOML ./whitelist.toml).players;
 
-  server = {
-    mods = serverMods;
-    modList = lib.attrValues serverMods;
-  };
-
-  client = {
-    mods = clientMods;
-    modList = lib.attrValues clientMods;
-  };
+  serverMods = modsFor "server";
+  clientMods = modsFor "client";
 }

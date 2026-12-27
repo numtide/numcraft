@@ -1,6 +1,3 @@
-# Numcraft Minecraft configuration
-# Defines NeoForge version, server info, and all mods
-
 [neoforge]
 minecraft_version = "1.21.11"
 version = "21.11.48"
@@ -10,10 +7,6 @@ hash = "sha256-k9nYwdAzXB5SuJEU/Er8po1P0w8N8NN5kAUeto4wj6k="
 [server]
 name = "Numtide Realm"
 address = "arcade1.m.ntd.one"
-
-# Mods configuration
-# server = true means the mod runs on server
-# client = true means the mod runs on client
 
 [mods.cc-tweaked]
 modrinth_id = "gu7yAYhd"
@@ -199,8 +192,6 @@ hash = "sha512-YpPYK3xZ0dL6gp5rDYSmKeN/uG8xc8EjtsnaasRVtGp83NXO2T38UDEDuxLjQ2YpE
 server = true
 client = true
 
-# Server-only mods
-
 [mods.distant-horizons]
 hold = "3.3.3 stops the server start: NoClassDefFoundError in spark"
 modrinth_id = "uCdwusMi"
@@ -229,8 +220,6 @@ version_id = "gF4bKpRK"
 filename = "Chunky-NeoForge-1.4.54.jar"
 hash = "sha512-qjWmrr9a7vD8Qo5ym2B6QOZ/QTvnwdw4x8HxWJw1ve/aV6aGJ82A0ZZ9y4T2iXFpmCvYDQ71enE66JrW/3artA=="
 server = true
-
-# Client-only mods
 
 [mods.entityculling]
 modrinth_id = "NNAgCjsB"

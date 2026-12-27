@@ -84,12 +84,12 @@ def set_key(text: str, table: str, key: str, value: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--file", type=Path, default=Path("minecraft.toml"))
     parser.add_argument("--target", help="Minecraft version, default: the pinned one")
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
 
-    text = args.file.read_text()
+    path = Path("minecraft.toml")
+    text = path.read_text()
     data = tomllib.loads(text)
     pinned = data["neoforge"]["minecraft_version"]
     target = args.target or pinned
@@ -142,8 +142,8 @@ def main() -> int:
 
     print(f"\n{target}: {updates} updates, {missing} without a build")
     if args.write and updates and not missing:
-        args.file.write_text(text)
-        print(f"wrote {args.file}")
+        path.write_text(text)
+        print(f"wrote {path}")
     return 2 if missing else 1 if updates else 0
 
 

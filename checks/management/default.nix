@@ -1,11 +1,8 @@
-# The Minecraft Server Management Protocol of the real server, and the Slack
-# bridge that gets the players from it.
 { pkgs, self }:
 let
   inherit (pkgs) lib;
   minecraftVersion = (lib.importTOML ../../minecraft.toml).neoforge.minecraft_version;
-  rconSecret = "test-secret";
-  file = text: "${pkgs.writeText "secret" text}";
+  secretFile = "${pkgs.writeText "secret" "test-secret"}";
 in
 pkgs.testers.runNixOSTest {
   name = "management";
@@ -16,9 +13,9 @@ pkgs.testers.runNixOSTest {
       enable = true;
       slackChannelId = "C000000000";
       slackUserMapping = { };
-      rconPasswordFile = file rconSecret;
-      slackBotTokenFile = file rconSecret;
-      slackAppTokenFile = file rconSecret;
+      rconPasswordFile = secretFile;
+      slackBotTokenFile = secretFile;
+      slackAppTokenFile = secretFile;
       management.enable = true;
     };
     environment.systemPackages = [ pkgs.websocat ];
@@ -83,7 +80,6 @@ pkgs.testers.runNixOSTest {
     unknown = json.loads(call("minecraft:absent"))
     assert unknown["id"] == 7 and unknown["error"]["code"] == -32601, unknown
 
-    # a wrong secret gets no answer
     assert "401" in call("minecraft:players", secret="wrong")
 
     # the listener is on loopback, and the firewall does not open the port

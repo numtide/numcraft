@@ -1,6 +1,5 @@
-# The whole game in one package: the server, the mods, the data pack, the
-# whitelist and the properties. `numcraft-install` puts them into the current
-# directory and `numcraft-server` starts the game there.
+# the module and the profile know only these two programs: `numcraft-install`
+# fills the current directory, `numcraft-server` starts the game there
 {
   lib,
   pkgs,
@@ -33,15 +32,15 @@ let
 
       rm -rf mods
       mkdir mods
-      ln -s ${lib.escapeShellArgs minecraft.server.modList} mods
+      ln -s ${lib.escapeShellArgs (lib.attrValues minecraft.serverMods)} mods
 
-      # A copy, not a link: the server refuses data packs behind a
-      # symbolic link that allowed_symlinks.txt does not list.
+      # a copy: the server refuses a data pack behind a symbolic link
+      # that allowed_symlinks.txt does not list
       mkdir -p world/datapacks
       rm -rf world/datapacks/numcraft
       cp -r --no-preserve=mode ${../datapack} world/datapacks/numcraft
 
-      # The server writes this file again at each start.
+      # a copy: the server writes this file again at each start
       rm -f server.properties
       while IFS= read -r line; do
         if [[ $line == rcon.password=* ]]; then

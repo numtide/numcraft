@@ -2,28 +2,21 @@
 
 ![Numcraft](icon.png)
 
-The Numtide Minecraft server. Yes, this is serious :)
-
-It's a place for meetings (with the voice plugin). It's a place to code with ComputerCraft. And we're also toying with the deployment of Minecraft itself.
-
-Deployed at `arcade1.m.ntd.one`.
+The Numtide Minecraft server: a place for meetings, with voice chat, and a place to code with ComputerCraft.
 
 ## How to Join
 
-Requirements:
-
-- A Minecraft Java Edition license. Get it on <https://minecraft.net>.
-- Add yourself to the whitelist (so we don't deal with griefers).
+You need a Minecraft Java Edition license from <https://minecraft.net> and an entry in the whitelist.
 
 ### Join the Whitelist
 
-1. Find your UUID on <https://mcuuid.net/>
+1. Find your UUID on <https://mcuuid.net/>.
 2. Add yourself to `whitelist.toml`:
    ```toml
    [players]
    your_username = "your-uuid-here"
    ```
-3. Send a PR and get it merged and deployed.
+3. Send a PR. You can join after its deployment.
 
 ### With Nix
 
@@ -31,9 +24,8 @@ Requirements:
 nix run github:numtide/numcraft
 ```
 
-This launches Prism Launcher with a pre-configured Numcraft instance, with all the mods and server address pre-configured.
-
-On first run, log in to Microsoft and the instance will be ready to play.
+This starts Prism Launcher with a Numcraft instance that has the mods and the server address. Log in to Microsoft at
+the first start.
 
 ### Without Nix
 
@@ -41,6 +33,17 @@ On first run, log in to Microsoft and the instance will be ready to play.
 2. Download [`numcraft.mrpack`](https://github.com/numtide/numcraft/releases/download/latest/numcraft.mrpack).
 3. In PrismLauncher, click **Add Instance** > **Import** and select the downloaded file.
 4. Log in to Microsoft and launch the instance.
+
+## Slides in the Game
+
+[`computercraft/pres.lua`](computercraft/pres.lua) shows a HedgeDoc Markdown pad as slides on a monitor attached to a
+ComputerCraft computer. A line with only `---` separates two slides. The pad server is set at the top of the file.
+On a computer in the game:
+
+```console
+> wget https://raw.githubusercontent.com/numtide/numcraft/main/computercraft/pres.lua pres.lua
+> pres <padId>
+```
 
 ## How to Deploy
 
@@ -54,8 +57,8 @@ Give it the paths of the three secret files on the machine.
 
   services.numcraft = {
     enable = true;
-    slackChannelId = "C09R5MZU346";
-    slackUserMapping.U1UFT3X3J = "zimbatm";
+    slackChannelId = "C0123456789";
+    slackUserMapping.U0123456789 = "steve";
     # the user minecraft must be able to read this file
     rconPasswordFile = "/run/secrets/minecraft-rcon-password";
     slackBotTokenFile = "/run/secrets/slack-bot-token";
@@ -64,7 +67,7 @@ Give it the paths of the three secret files on the machine.
 }
 ```
 
-The options are in [`nixos-module.nix`](nixos-module.nix).
+The options are in [`nixos-module.nix`](nixos-module.nix). The bridge is in [`slack-bridge`](slack-bridge/README.md).
 
 ### Update without a new system
 
@@ -84,3 +87,12 @@ $ systemctl restart minecraft-server
 
 `nix-env -p … --rollback` goes back. It does not change the world: a new version of Minecraft converts the world for
 good, and a mod that goes away takes its blocks with it. Make a copy of the world first.
+
+## How to Update the Mods
+
+`minecraft.toml` pins NeoForge and each mod. This command compares it with NeoForge and Modrinth:
+
+```bash
+nix run .#update            # report the updates
+nix run .#update -- --write # apply them to minecraft.toml
+```

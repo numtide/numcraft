@@ -77,10 +77,8 @@ The module option `services.numcraft.management.enable` sets the management
 mode for the server and the bridge. The machine makes a random secret of 40
 letters and digits at the first start, and keeps it in
 `/var/lib/numcraft-management/secret`, which only root can read. The two
-units get it as a systemd credential. To use your own secret, set
-`management.secretFile` to the path of a file with 40 letters and digits.
-`management.port` is 25585 by default. `numcraft-install` then adds this to
-`server.properties`:
+units get it as a systemd credential. The port is 25585. `numcraft-install`
+then adds this to `server.properties`:
 
 ```properties
 management-server-enabled=true

@@ -61,9 +61,7 @@ pkgs.testers.runNixOSTest {
         "journalctl -u minecraft-server.service | grep -F 'RCON Client /127.0.0.1'"
     )
 
-    # The bridge has its own user. It follows the server log through a
-    # read-only view of the log directory, and it sees nothing else of the
-    # server.
+    # the bridge sees a read-only log directory and nothing else of the server
     server.wait_until_succeeds(
         "journalctl -u minecraft-slack-bridge.service | grep -F 'log: following /run/minecraft-logs/latest.log'"
     )
@@ -249,7 +247,6 @@ pkgs.testers.runNixOSTest {
     rcon("execute in minecraft:overworld run summon minecraft:armor_stand 8.5 100 8.5 {Tags:[\"lost\",\"numcraft.in_lab\"],NoGravity:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}")
     rcon("execute as @e[tag=lost] run function numcraft:lab/leave")
     passes("execute as @e[tag=lost] if entity @s[tag=numcraft.in_lab] if items entity @s armor.head minecraft:iron_helmet")
-
 
     client.fail("nc -z -w 5 server 25575")
 
