@@ -290,3 +290,10 @@ version_id = "VJmSL2Rh"
 filename = "nemos-inventory-sorting-NeoForge-1.21.11-1.14.9.jar"
 hash = "sha512-m0cjD+CqZnJb3mXl2gmWkq/UFyXohOcnamcjuuzcaj63jXy+6P/LMstdycQWEExpehIf+2TWZibDCvo6XlrSAA=="
 client = true
+
+[mods.sound-physics-remastered]
+modrinth_id = "qyVF9oeo"
+version_id = "VgzGaPeX"
+filename = "sound-physics-remastered-neoforge-1.21.11-1.5.5.jar"
+hash = "sha512-5nZQIK/B6xdkEWvz500mq7ioLsz22pAX8pgQTpgJuh2t8PU2p977UARLDd8jKx7AxAY2oqbNxzaH+vRAMexTOQ=="
+client = true
