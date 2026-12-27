@@ -7,8 +7,26 @@ Minecraft server, and bridges the chat.
 
 This is all very eventually-consistent.
 
-It tails the server log for joins, leaves and chat, and polls the player list
-over RCON every few seconds to catch what the log missed.
+The bridge has two modes for the players. The chat comes from the server log
+in the two modes.
+
+- RCON mode, the default. It tails the server log for joins and leaves, and
+  polls the player list over RCON every few seconds to catch what the log
+  missed. The server has one answer buffer for all RCON clients, so the bridge
+  accepts only an answer that has the full form of a list.
+- Management mode. It connects to the [Minecraft Server Management
+  Protocol][msmp] of the server (Minecraft 1.21.9 and later), which is
+  JSON-RPC 2.0 over a WebSocket. It asks for the player list at each
+  connection and every 30 seconds, and the server sends a notification for
+  each join and leave. The joins and leaves of the log are not used. No other
+  client can change these answers.
+
+In management mode, a lost connection changes nothing at first. The bridge
+connects again after 1 second, then 2, up to 30. The names get their
+strikethrough when the server says that it stops, or when the connection
+stays away for 1 minute.
+
+[msmp]: https://minecraft.wiki/w/Minecraft_Server_Management_Protocol
 
 - When the first player joins, it posts a message on Slack.
 - When players join or leave, it updates the message with the names of the
@@ -48,8 +66,29 @@ The NixOS module in `nixos-module.nix` sets this up. The Go program reads:
 - `SLACK_APP_TOKEN_FILE`: the app-level token for Socket Mode (xapp-…).
 - `SLACK_CHANNEL_ID`: the channel of the presence message.
 - `USER_MAPPING_FILE`: JSON that maps Slack user IDs to Minecraft names.
-- `RCON_HOST`, `RCON_PORT`, `RCON_PASSWORD_FILE`: the RCON of the server.
+- `RCON_HOST`, `RCON_PORT`, `RCON_PASSWORD_FILE`: the RCON of the server. The
+  chat from Slack and the tick rate of `!status` always go through it.
+- `MANAGEMENT_HOST`, `MANAGEMENT_PORT`, `MANAGEMENT_SECRET_FILE`: the
+  management server. Set them for the management mode. The bridge connects
+  with `ws://`, without TLS, so the host must be loopback.
 - `MINECRAFT_LOG_PATH`: the `latest.log` of the server.
+
+The module option `services.numcraft.management.enable` sets the management
+mode for the server and the bridge. `management.secretFile` is the path of a
+file with 40 letters and digits, which the user minecraft can read.
+`management.port` is 25585 by default. `numcraft-install` then adds this to
+`server.properties`:
+
+```properties
+management-server-enabled=true
+management-server-host=127.0.0.1
+management-server-port=25585
+management-server-secret=<the content of the file>
+management-server-tls-enabled=false
+```
+
+TLS is off because the listener is on loopback only, and the firewall does
+not open the port.
 
 The bot needs the `chat:write` and `chat:write.customize` scopes, and the
 `message.channels` event in Socket Mode.

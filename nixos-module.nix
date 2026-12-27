@@ -66,6 +66,29 @@ in
       description = "Path of the file with the RCON password. The user minecraft must be able to read it.";
     };
 
+    management = {
+      enable = lib.mkEnableOption ''
+        the Minecraft Server Management Protocol on 127.0.0.1, with no TLS
+        because it is on loopback only. The Slack bridge then gets the
+        players from it and not from RCON. The game in `package`, or in the
+        profile, must be a version that knows `MANAGEMENT_SECRET_FILE`
+      '';
+
+      port = lib.mkOption {
+        type = lib.types.port;
+        default = 25585;
+        description = "Port of the management server on 127.0.0.1. The firewall does not open it.";
+      };
+
+      secretFile = lib.mkOption {
+        type = lib.types.str;
+        description = ''
+          Path of the file with the secret of the management server: 40
+          letters and digits. The user minecraft must be able to read it.
+        '';
+      };
+    };
+
     slackBotTokenFile = lib.mkOption {
       type = lib.types.str;
       description = "Path of the file with the Slack Bot OAuth Token (xoxb-...). Only root needs to read it.";
@@ -80,7 +103,12 @@ in
   config = lib.mkIf cfg.enable {
     # `${game}` can be the path of a profile, so nothing here may depend on its content
     systemd.services.minecraft-server.preStart = lib.mkForce ''
-      RCON_PASSWORD_FILE=${cfg.rconPasswordFile} ${game}/bin/numcraft-install
+      export RCON_PASSWORD_FILE=${cfg.rconPasswordFile}
+      ${lib.optionalString cfg.management.enable ''
+        export MANAGEMENT_SECRET_FILE=${cfg.management.secretFile}
+        export MANAGEMENT_PORT=${toString cfg.management.port}
+      ''}
+      ${game}/bin/numcraft-install
     '';
     systemd.services.minecraft-server.serviceConfig.ExecStart =
       lib.mkForce "${game}/bin/numcraft-server";
@@ -190,6 +218,11 @@ in
         RCON_HOST = "127.0.0.1";
         RCON_PORT = "25575";
         MINECRAFT_LOG_PATH = "/run/minecraft-logs/latest.log";
+      }
+      // lib.optionalAttrs cfg.management.enable {
+        MANAGEMENT_HOST = "127.0.0.1";
+        MANAGEMENT_PORT = toString cfg.management.port;
+        MANAGEMENT_SECRET_FILE = "%d/management-secret";
       };
 
       serviceConfig = {
@@ -206,7 +239,8 @@ in
           "slack-bot-token:${cfg.slackBotTokenFile}"
           "slack-app-token:${cfg.slackAppTokenFile}"
           "rcon-password:${cfg.rconPasswordFile}"
-        ];
+        ]
+        ++ lib.optional cfg.management.enable "management-secret:${cfg.management.secretFile}";
 
         ExecStart = lib.getExe slackBridgePackage;
 

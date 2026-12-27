@@ -36,6 +36,9 @@
           server-start = import ./checks/server-start {
             inherit pkgs self;
           };
+          management = import ./checks/management {
+            inherit pkgs self;
+          };
         }
       );
 
@@ -47,7 +50,7 @@
           slack-bridge
           update
           ;
-        inherit (self.checks.${system}) server-start;
+        inherit (self.checks.${system}) management server-start;
       });
 
       nixosModules = rec {

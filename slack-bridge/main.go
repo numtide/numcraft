@@ -4,10 +4,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"sort"
 	"strings"
@@ -26,6 +28,9 @@ type Config struct {
 	RconAddr     string
 	RconPassword string
 	LogPath      string
+	// empty: the players come from RCON
+	ManagementURL    string
+	ManagementSecret string
 	// Slack user ID to Minecraft name
 	Users map[string]string
 }
@@ -61,6 +66,16 @@ func loadConfig() (*Config, error) {
 	if config.RconPassword, err = secret("RCON_PASSWORD"); err != nil {
 		return nil, err
 	}
+	if host := os.Getenv("MANAGEMENT_HOST"); host != "" {
+		if os.Getenv("MANAGEMENT_PORT") == "" {
+			return nil, errors.New("set MANAGEMENT_PORT with MANAGEMENT_HOST")
+		}
+		// no TLS: the module puts the management server on loopback only
+		config.ManagementURL = "ws://" + net.JoinHostPort(host, os.Getenv("MANAGEMENT_PORT"))
+		if config.ManagementSecret, err = secret("MANAGEMENT_SECRET"); err != nil {
+			return nil, err
+		}
+	}
 	b, err := os.ReadFile(os.Getenv("USER_MAPPING_FILE"))
 	if err != nil {
 		return nil, fmt.Errorf("USER_MAPPING_FILE: %w", err)
@@ -81,6 +96,9 @@ type Bridge struct {
 	relay func(name, text string) error
 	// command runs a server command over RCON, for the status
 	command func(cmd string) (string, error)
+	// management is the source of the players when it is set. Without it
+	// the source is RCON and the server log.
+	management *Management
 	logPath string
 	state   State
 	// when each Slack user ran their last command
@@ -225,6 +243,10 @@ func (b *Bridge) HandleSlack(ev *slackevents.MessageEvent) error {
 }
 
 func (b *Bridge) HandleLog(event LogEvent) {
+	// one source for the players: the management server tells the same
+	if b.management != nil && event.Kind != EventChat {
+		return
+	}
 	var err error
 	switch event.Kind {
 	case EventChat:
@@ -319,7 +341,12 @@ func main() {
 	build, _ := os.Executable()
 	log.Printf("start: build %s, channel %s, rcon %s, log %s, %d users", build, config.ChannelID, config.RconAddr, config.LogPath, len(config.Users))
 
-	go bridge.poll(rcon, pollInterval)
+	if config.ManagementURL != "" {
+		bridge.management = &Management{url: config.ManagementURL, secret: config.ManagementSecret}
+		go bridge.manage(context.Background(), bridge.management)
+	} else {
+		go bridge.poll(rcon, pollInterval)
+	}
 	go tailLog(config.LogPath, tailInterval, bridge.HandleLog, func(state string) { bridge.state.Set("log", state) })
 	go bridge.state.report(healthInterval, func() int {
 		bridge.Lock()

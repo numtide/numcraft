@@ -49,6 +49,17 @@ let
         fi
         printf '%s\n' "$line"
       done < ${properties} > server.properties
+
+      if [[ -n ''${MANAGEMENT_SECRET_FILE:-} ]]; then
+        # no TLS: the listener is on loopback only
+        cat >> server.properties <<EOF
+      management-server-enabled=true
+      management-server-host=127.0.0.1
+      management-server-port=$MANAGEMENT_PORT
+      management-server-secret=$(cat "$MANAGEMENT_SECRET_FILE")
+      management-server-tls-enabled=false
+      EOF
+      fi
     '';
   };
 
