@@ -22,11 +22,32 @@ let
 
       nativeBuildInputs = [
         pkgs.jdk
+        pkgs.jq
         pkgs.perl5Packages.strip-nondeterminism
+        pkgs.unzip
+        pkgs.zip
       ];
       downloadToTemp = true;
+      # Three files in the fat installer change with time, and the hash with
+      # them. Mojang adds each new version to version_manifest.json and
+      # publishes the file of an old version again. serverstarter.jar is the
+      # latest release on GitHub. Keep only what --install-server reads: the id
+      # of our version, and its downloads, which have a SHA-1 each.
+      # The libraries of the Minecraft client stay out: their list is also in
+      # that file of Mojang, and the server does not need them. Without them the
+      # jar is not marked as offline, so --install-server gets --offline.
       postFetch = ''
-        java -jar $downloadedFile --fat-offline --fat $out
+        java -jar $downloadedFile --fat fat.jar --fat-include-minecraft --fat-include-installer-libs
+
+        manifest=maven/version_manifest.json
+        version=maven/minecraft/${data.neoforge.minecraft_version}.json
+        mkdir -p maven/minecraft
+        echo '{"versions":[{"id":"${data.neoforge.minecraft_version}"}]}' > $manifest
+        unzip -p fat.jar $version | jq -cS '{downloads}' > $version
+        zip -d fat.jar $manifest $version maven/serverstarter.jar
+        zip -X fat.jar $manifest $version
+
+        mv fat.jar $out
         strip-nondeterminism -t zip $out
       '';
     };
@@ -42,7 +63,7 @@ let
     ];
 
     buildPhase = ''
-      java -jar $src --install-server .
+      java -jar $src --offline --install-server .
     '';
 
     fixupPhase = ''
