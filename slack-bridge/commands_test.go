@@ -13,22 +13,22 @@ import (
 
 func TestSplitCommand(t *testing.T) {
 	tests := []struct {
-		text, name, rest string
-		ok               bool
+		text, name string
+		ok         bool
 	}{
-		{"!status", "status", "", true},
-		{"!help me", "help", "me", true},
+		{"!status", "status", true},
+		{"!help me", "help", true},
 		// not a command: it stays chat
-		{"!wow", "", "", false},
-		{"!build a tower", "", "", false},
-		{"!!!", "", "", false},
-		{"status", "", "", false},
-		{" !status", "", "", false},
+		{"!wow", "", false},
+		{"!build a tower", "", false},
+		{"!!!", "", false},
+		{"status", "", false},
+		{" !status", "", false},
 	}
 	for _, tt := range tests {
-		name, rest, ok := splitCommand(tt.text)
-		if name != tt.name || rest != tt.rest || ok != tt.ok {
-			t.Errorf("%q: got %q %q %v", tt.text, name, rest, ok)
+		name, ok := splitCommand(tt.text)
+		if name != tt.name || ok != tt.ok {
+			t.Errorf("%q: got %q %v", tt.text, name, ok)
 		}
 	}
 }
@@ -90,7 +90,7 @@ func TestLogHead(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
-	pause(t)
+	noListPause(t)
 	clock(t, time.Date(2026, 11, 7, 20, 27, 40, 100e6, time.Local))
 	answers := map[string]string{
 		"list":       "There are 2 of a max of 50 players online: zoe, adam",

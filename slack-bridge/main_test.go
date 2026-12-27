@@ -17,7 +17,7 @@ import (
 	"github.com/slack-go/slack/slackevents"
 )
 
-// clock freezes time, and lets a test travel to another day.
+// clock freezes time. The result moves it.
 func clock(t *testing.T, start time.Time) func(time.Duration) {
 	t.Cleanup(func() { now = time.Now })
 	at := start
@@ -191,7 +191,6 @@ func TestTailLogRotation(t *testing.T) {
 	}
 }
 
-// fakeRcon answers like a Minecraft server with one player online.
 func fakeRcon(t *testing.T, password string) (addr string, commands *[]string) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -235,7 +234,6 @@ func fakeRcon(t *testing.T, password string) (addr string, commands *[]string) {
 func TestRcon(t *testing.T) {
 	addr, commands := fakeRcon(t, "secret")
 	rcon := &Rcon{addr: addr, password: "secret"}
-	defer rcon.Close()
 
 	players, limit, err := listPlayers(rcon.Command)
 	if err != nil {
@@ -258,8 +256,7 @@ func TestRcon(t *testing.T) {
 	}
 }
 
-// pause removes the wait between two tries of "list".
-func pause(t *testing.T) {
+func noListPause(t *testing.T) {
 	old := listPause
 	listPause = 0
 	t.Cleanup(func() { listPause = old })
@@ -301,7 +298,7 @@ func TestParseList(t *testing.T) {
 }
 
 func TestListPlayers(t *testing.T) {
-	pause(t)
+	noListPause(t)
 	answers := []string{"Changed the block at 159, -45, 904", "There are 1 of a max of 50 players online: zoe"}
 	asked := 0
 	command := func(cmd string) (string, error) {
@@ -321,7 +318,7 @@ func TestListPlayers(t *testing.T) {
 }
 
 func TestReconcile(t *testing.T) {
-	pause(t)
+	noListPause(t)
 	clock(t, time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC))
 	journal(t)
 	api, calls := fakeSlack(t)
@@ -355,7 +352,7 @@ func TestReconcile(t *testing.T) {
 	}
 }
 
-// fakeSlack records the calls, and rate-limits the first one.
+// rate-limits the first call, so that each test proves the retry
 func fakeSlack(t *testing.T) (*slack.Client, *[]url.Values) {
 	var mu sync.Mutex
 	calls := &[]url.Values{}

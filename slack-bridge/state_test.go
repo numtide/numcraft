@@ -14,7 +14,6 @@ import (
 	"github.com/slack-go/slack/socketmode"
 )
 
-// journal collects what the bridge logs.
 func journal(t *testing.T) *bytes.Buffer {
 	var buf bytes.Buffer
 	log.SetOutput(&buf)

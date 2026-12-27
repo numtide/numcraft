@@ -26,7 +26,7 @@ const (
 	rconMaxPayload = 4096
 )
 
-// Rcon keeps one connection, which the poller and the Slack relay share.
+// one connection, which the poller, the status and the Slack relay share
 type Rcon struct {
 	sync.Mutex
 	addr     string
@@ -92,7 +92,6 @@ func (r *Rcon) connect() error {
 	return nil
 }
 
-// Command runs one command and returns what the server said.
 func (r *Rcon) Command(cmd string) (string, error) {
 	r.Lock()
 	defer r.Unlock()
@@ -115,15 +114,6 @@ func (r *Rcon) Command(cmd string) (string, error) {
 	return response, err
 }
 
-func (r *Rcon) Close() {
-	r.Lock()
-	defer r.Unlock()
-	if r.conn != nil {
-		r.conn.Close()
-		r.conn = nil
-	}
-}
-
 var (
 	listAnswer = regexp.MustCompile(`^There are (\d+) of a max of (\d+) players online:(.*)$`)
 	playerName = regexp.MustCompile(`^[A-Za-z0-9_.*-]{1,32}$`)
@@ -134,7 +124,7 @@ var (
 
 const listTries = 3
 
-// parseList reads "There are 2 of a max of 20 players online: zoe, adam".
+// reads "There are 2 of a max of 20 players online: zoe, adam".
 // The server has one answer buffer for all RCON clients, so an answer can
 // hold text for another client: only the whole form with the right number
 // of names is a list.
@@ -164,8 +154,7 @@ func parseList(response string) (players []string, limit int, ok bool) {
 	return players, limit, true
 }
 
-// listPlayers asks the server who is online, and how many it lets in. It
-// asks again when the answer is not a list, and gives errNotList at the end.
+// asks again when the answer is not a list, and gives errNotList at the end
 func listPlayers(command func(cmd string) (string, error)) ([]string, int, error) {
 	for try := 0; try < listTries; try++ {
 		if try > 0 {
@@ -182,7 +171,6 @@ func listPlayers(command func(cmd string) (string, error)) ([]string, int, error
 	return nil, 0, errNotList
 }
 
-// Tell shows a line from Slack to everybody in the game.
 func (r *Rcon) Tell(name, text string) error {
 	type part struct {
 		Text  string `json:"text"`

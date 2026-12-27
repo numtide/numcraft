@@ -48,12 +48,13 @@ func secret(name string) (string, error) {
 }
 
 func loadConfig() (*Config, error) {
+	host, port := os.Getenv("RCON_HOST"), os.Getenv("RCON_PORT")
 	config := &Config{
 		ChannelID: os.Getenv("SLACK_CHANNEL_ID"),
-		RconAddr:  os.Getenv("RCON_HOST") + ":" + os.Getenv("RCON_PORT"),
+		RconAddr:  net.JoinHostPort(host, port),
 		LogPath:   os.Getenv("MINECRAFT_LOG_PATH"),
 	}
-	if config.ChannelID == "" || config.LogPath == "" || os.Getenv("RCON_HOST") == "" || os.Getenv("RCON_PORT") == "" {
+	if config.ChannelID == "" || config.LogPath == "" || host == "" || port == "" {
 		return nil, errors.New("set SLACK_CHANNEL_ID, RCON_HOST, RCON_PORT and MINECRAFT_LOG_PATH")
 	}
 	var err error
@@ -92,20 +93,16 @@ type Bridge struct {
 	channelID string
 	presence  Presence
 	users     map[string]string
-	// relay shows a line from Slack in the game
-	relay func(name, text string) error
-	// command runs a server command over RCON, for the status
-	command func(cmd string) (string, error)
-	// management is the source of the players when it is set. Without it
-	// the source is RCON and the server log.
-	management *Management
-	logPath string
-	state   State
-	// when each Slack user ran their last command
+	relay     func(name, text string) error
+	command   func(cmd string) (string, error)
+	// nil: the players come from RCON and the server log
+	management  *Management
+	logPath     string
+	state       State
 	lastCommand map[string]time.Time
 }
 
-// retry waits when Slack rate-limits, so that no line gets lost.
+// retry waits when Slack rate-limits, so that no line gets lost
 func retry(call func() error) error {
 	for {
 		err := call()
@@ -118,7 +115,7 @@ func retry(call func() error) error {
 	}
 }
 
-// notify posts or updates the message of the day. Call with the lock held.
+// call with the lock held
 func (b *Bridge) notify() error {
 	if b.presence.TS == "" && !b.presence.present() {
 		return nil
@@ -168,7 +165,6 @@ func (b *Bridge) ServerStopped() error {
 	return b.notify()
 }
 
-// SyncPlayers reconciles the list with what the server says.
 func (b *Bridge) SyncPlayers(online []string) error {
 	b.Lock()
 	defer b.Unlock()
@@ -192,7 +188,6 @@ func (b *Bridge) SyncPlayers(online []string) error {
 	return b.notify()
 }
 
-// Chat posts a line of the game in the thread, as the player with their skin.
 func (b *Bridge) Chat(name, text string) error {
 	// a chat line proves the player is online, and a missed join must not
 	// drop the chat of the day
@@ -219,14 +214,12 @@ func (b *Bridge) Chat(name, text string) error {
 	})
 }
 
-// HandleSlack relays the replies in the thread of the message of the day,
-// from the Slack users of the mapping.
 func (b *Bridge) HandleSlack(ev *slackevents.MessageEvent) error {
 	if ev.BotID != "" || ev.SubType != "" || ev.Channel != b.channelID || ev.Text == "" {
 		return nil
 	}
-	if name, rest, ok := splitCommand(ev.Text); ok {
-		return b.HandleCommand(ev, name, rest)
+	if name, ok := splitCommand(ev.Text); ok {
+		return b.HandleCommand(ev, name)
 	}
 	b.Lock()
 	thread := b.presence.TS
@@ -263,8 +256,8 @@ func (b *Bridge) HandleLog(event LogEvent) {
 	}
 }
 
-// reconcile makes the list agree with the server. A server that does not
-// answer has nobody online. An answer that is not a list changes nothing.
+// a server that does not answer has nobody online, an answer that is not a
+// list changes nothing
 func (b *Bridge) reconcile(command func(cmd string) (string, error), addr string) {
 	players, _, err := listPlayers(command)
 	if errors.Is(err, errNotList) {
@@ -281,10 +274,21 @@ func (b *Bridge) reconcile(command func(cmd string) (string, error), addr string
 	}
 }
 
-func (b *Bridge) poll(rcon *Rcon, interval time.Duration) {
+func (b *Bridge) poll(rcon *Rcon) {
 	for {
 		b.reconcile(rcon.Command, rcon.addr)
-		time.Sleep(interval)
+		time.Sleep(pollInterval)
+	}
+}
+
+// health shows in the journal that the bridge is alive when nothing changes
+func (b *Bridge) health() {
+	for {
+		time.Sleep(healthInterval)
+		b.Lock()
+		players := len(b.presence.online())
+		b.Unlock()
+		log.Printf("health: %s players=%d", b.state.Health(), players)
 	}
 }
 
@@ -294,8 +298,7 @@ const (
 	healthInterval = 15 * time.Minute
 )
 
-// socketState names the state of the Slack socket after an event, or gives
-// nothing for an event that does not change it.
+// "" for an event that does not change the state of the Slack socket
 func socketState(evt socketmode.Event) string {
 	switch evt.Type {
 	case socketmode.EventTypeConnecting:
@@ -343,16 +346,12 @@ func main() {
 
 	if config.ManagementURL != "" {
 		bridge.management = &Management{url: config.ManagementURL, secret: config.ManagementSecret}
-		go bridge.manage(context.Background(), bridge.management)
+		go bridge.manage(context.Background())
 	} else {
-		go bridge.poll(rcon, pollInterval)
+		go bridge.poll(rcon)
 	}
 	go tailLog(config.LogPath, tailInterval, bridge.HandleLog, func(state string) { bridge.state.Set("log", state) })
-	go bridge.state.report(healthInterval, func() int {
-		bridge.Lock()
-		defer bridge.Unlock()
-		return len(bridge.presence.online())
-	})
+	go bridge.health()
 
 	client := socketmode.New(api)
 	go func() {
@@ -367,16 +366,10 @@ func main() {
 			if state := socketState(evt); state != "" && !(retrying && state == "connecting") {
 				bridge.state.Set("slack", state)
 			}
-			switch evt.Type {
-			case socketmode.EventTypeEventsAPI:
-				event, ok := evt.Data.(slackevents.EventsAPIEvent)
-				if !ok {
-					continue
-				}
-				if message, ok := event.InnerEvent.Data.(*slackevents.MessageEvent); ok {
-					if err := bridge.HandleSlack(message); err != nil {
-						log.Println("HandleSlack:", err)
-					}
+			event, _ := evt.Data.(slackevents.EventsAPIEvent)
+			if message, ok := event.InnerEvent.Data.(*slackevents.MessageEvent); ok {
+				if err := bridge.HandleSlack(message); err != nil {
+					log.Println("HandleSlack:", err)
 				}
 			}
 		}
