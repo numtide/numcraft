@@ -4,6 +4,9 @@
   update.py --target 26.3      report which mods have a build for 26.3
   update.py --write            apply the updates to minecraft.toml
 
+An update can need a mod that minecraft.toml does not have. The report says so,
+and --write does not add it. The mod can also be inside the jar of the update.
+
 A mod with a `hold = "reason"` key in minecraft.toml is skipped.
 
 The NeoForge hash is the hash of the unpacked installer, not of the download,
@@ -68,6 +71,16 @@ def candidate(mod: dict[str, Any], minecraft: str, channel: str) -> dict[str, An
     return max(allowed, key=lambda v: v["date_published"], default=None)
 
 
+def missing_dependencies(version: dict[str, Any], known: set[str]) -> list[str]:
+    """The project ids that `version` requires and that are not in `known`."""
+    required = [
+        d["project_id"]
+        for d in version["dependencies"]
+        if d["dependency_type"] == "required"
+    ]
+    return [project for project in required if project and project not in known]
+
+
 def sri(hex_digest: str) -> str:
     return "sha512-" + base64.b64encode(bytes.fromhex(hex_digest)).decode()
 
@@ -96,6 +109,8 @@ def main() -> int:
 
     ids = [mod["version_id"] for mod in data["mods"].values()]
     current = {v["id"]: v for v in get(f"{MODRINTH}/versions", ids=json.dumps(ids))}
+
+    known = {mod["modrinth_id"] for mod in data["mods"].values()}
 
     updates = 0
     missing = 0
@@ -133,6 +148,9 @@ def main() -> int:
         else:
             file = next(f for f in new["files"] if f["primary"])
             print(f"{name}: {mod['filename']} -> {file['filename']}")
+            for project in missing_dependencies(new, known):
+                slug = get(f"{MODRINTH}/project/{project}")["slug"]
+                print(f"{name}: requires {slug} ({project}), which is not in {args.file}")
             updates += 1
             if args.write:
                 table = f"mods.{name}"
