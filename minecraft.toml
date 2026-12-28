@@ -2,7 +2,7 @@
 minecraft_version = "1.21.11"
 version = "21.11.48"
 url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/21.11.48/neoforge-21.11.48-installer.jar"
-hash = "sha256-k9nYwdAzXB5SuJEU/Er8po1P0w8N8NN5kAUeto4wj6k="
+hash = "sha256-wguuC8QYH7zfhyPJjXUbwJnsozan1tpvO6/YlGlzAN8="
 
 [server]
 name = "Numtide Realm"
