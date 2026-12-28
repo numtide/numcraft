@@ -18,9 +18,18 @@ client = true
 
 [mods.jei]
 modrinth_id = "u6dRKJwZ"
-version_id = "yntsg2fj"
-filename = "jei-1.21.11-neoforge-27.48.0.106.jar"
-hash = "sha512-AGKWbnb19vGsQivQ12I8E9lKfUbfnTZ+aSGV+0jN1PCOLrhjcQZu/dPhaqSbzvFcZxTUsySWZtqd0TI2w0Pa7Q=="
+version_id = "Svi1xiWk"
+filename = "jei-1.21.11-neoforge-27.55.0.122.jar"
+hash = "sha512-SO1jBSV0LNOjZdTvJNuH/WI+xAx98WnWlSg5TGz2nZLHhyBqcDQjtDbp9v0P2WE9aDN1dzpO2rrU3Ickg+jhMA=="
+server = true
+client = true
+
+# JEI needs it, and no longer has it inside its own jar
+[mods.mezzconfig]
+modrinth_id = "7tEfOcA7"
+version_id = "c7amd8qk"
+filename = "mezz_config-1.21.11-neoforge-0.7.6-standalone.jar"
+hash = "sha512-Np14pnUQgDf+ENw8+8ZiolFvsvSOUFrfNHmXMIq3KYuU8ZV9AAU9inveLHjJaFEWTLjNzLKZxVt3YdLQBG7FtQ=="
 server = true
 client = true
 
@@ -74,9 +83,9 @@ client = true
 
 [mods.no-chat-reports]
 modrinth_id = "qQyHxfxd"
-version_id = "VzOlr0Q0"
-filename = "NoChatReports-NEOFORGE-1.21.11-v2.18.0.jar"
-hash = "sha512-Z3eR9ruVZy+KM5xEMjV3F0B48s4xefXa5/L90kvOpmjV32B25LEeqUj5pAa4ufrXHTmNOzWSsmnXTWlXuRN+2Q=="
+version_id = "R92XiTih"
+filename = "NoChatReports-NEOFORGE-MC1.21.11-v2.18.3.jar"
+hash = "sha512-B7MVgSx35wj0SBMbs9ND/uE8nAPTCSKthqLo9Dh3ebNbRnJdIFNt6JvrnRVBPqW37rSedTYoe2/JykN2xsTO8Q=="
 server = true
 client = true
 
@@ -162,9 +171,9 @@ client = true
 
 [mods.building-wands]
 modrinth_id = "XkisZUfp"
-version_id = "EbHYkJ2c"
-filename = "BuildingWands-neoforge-MC1.21.11-3.0.5.jar"
-hash = "sha256-TpJoPQXGEdNNDWLIFiRBXTHWl85p9aDFqCwn3U8qMLI="
+version_id = "fLblg9SP"
+filename = "BuildingWands_3.3.4_release_neoforge_1.21.11.jar"
+hash = "sha512-XWmUxEiEWIG8liE+7YhMq7ES3HSAedPKyMPBElpSq3Od8N0v0uK4vhUQ39tz/qxvp1Eil0KWeRi00eg0WPe++g=="
 server = true
 client = true
 
@@ -178,9 +187,9 @@ client = true
 
 [mods.cloth-config]
 modrinth_id = "9s6osm5g"
-version_id = "Wsus0EWg"
-filename = "cloth-config-21.11.153-neoforge.jar"
-hash = "sha256-zw1iGAkleUkcQAa5jh7nScFqckmYukq4vG97+nWyW8U="
+version_id = "hw4iXujV"
+filename = "cloth-config-21.11.169-neoforge.jar"
+hash = "sha512-x/maV/SygLU9w7w+AKwKpOW/RLoVH0uMVMPZH2B3+ylkp6DMDNA9QNWXl0E/1z3vzWaRtigFcXn6e5+JAxqcOA=="
 server = true
 client = true
 
@@ -223,9 +232,9 @@ server = true
 
 [mods.entityculling]
 modrinth_id = "NNAgCjsB"
-version_id = "DnTSaCcO"
-filename = "entityculling-neoforge-1.12.1-mc1.21.11.jar"
-hash = "sha512-sxJlM90yg/xYxZjPmsq8/kY12gCq5qSKK9bekJ1oQ/Tkkr7UikzejBTH+e25KypjcbiTJQ+w+/zh/dg5trxNGA=="
+version_id = "Vly1AZy4"
+filename = "entityculling-neoforge-1.12.3-mc1.21.11.jar"
+hash = "sha512-yoWciy2tbLSN3ANelNhcFSBVbb4q31gyIUBD2ZpYThSHja75/G1dtgVQBCSaQJtbUr3/kxI/pSaZVZ88qY5TCw=="
 client = true
 
 [mods.searchables]
@@ -251,9 +260,9 @@ client = true
 
 [mods.sodium]
 modrinth_id = "AANobbMI"
-version_id = "sC6wj32u"
-filename = "sodium-neoforge-0.8.14+mc1.21.11.jar"
-hash = "sha512-FpmHSo3z2oR1+zcjBqlIaQu3bpUiGmF8c/boHXtwtvtD7Xuej+/HXFoWB+ujOsylbu03T4qLdTqDl2cLQ1mONQ=="
+version_id = "F0YAC5tk"
+filename = "sodium-neoforge-0.8.15+mc1.21.11.jar"
+hash = "sha512-EYHVWfNbMAS235KHTtm0lm43ACN3aGhIz+eNyDlVTkWImNwqPgNfnjRYEnPJ3HDCYmOnKpEHTxcrzgJO+qurUw=="
 client = true
 
 [mods.xaeros-minimap]
