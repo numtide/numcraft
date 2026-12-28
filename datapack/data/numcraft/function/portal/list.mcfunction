@@ -1,3 +1,2 @@
-# For a player. Through RCON, a function prints nothing: send
-# "data get storage numcraft:portal pairs" instead.
+# as a player; rcon gets no tellraw: use "data get storage numcraft:portal pairs" there
 tellraw @s {"storage":"numcraft:portal","nbt":"pairs"}

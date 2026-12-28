@@ -1,5 +1,4 @@
-# Run where the hub portal must be, in a loaded chunk:
-#   execute in minecraft:overworld positioned <x> <y> <z> run function numcraft:portal/set_hub
+# by an operator, positioned in the overworld where the hub portal must be, in a loaded chunk
 kill @e[type=minecraft:marker,tag=numcraft.to_lab]
 summon minecraft:marker ~ ~ ~ {Tags:["numcraft.to_lab"]}
 data modify storage numcraft:portal hub.x set from entity @e[type=minecraft:marker,tag=numcraft.to_lab,limit=1] Pos[0]

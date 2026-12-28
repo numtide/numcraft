@@ -1,4 +1,4 @@
-# The vault dimension is not in this list on purpose: no portal goes there.
+# the vault dimension is not in this list on purpose: no portal goes there
 data remove storage numcraft:portal new
 execute if dimension minecraft:overworld run data modify storage numcraft:portal new.dim set value "minecraft:overworld"
 execute if dimension minecraft:the_nether run data modify storage numcraft:portal new.dim set value "minecraft:the_nether"
